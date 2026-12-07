@@ -20,19 +20,29 @@
   * [Address Transactions](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/address.md#Address-Transactions)
   * [Address Basic Transactions](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/address.md#Address-Basic-Transactions)
   * [Address Contract Transactions](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/address.md#Address-Contract-Transactions)
-  * [Address DRC20 Token Transactions](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/address.md#Address-DRC20-Token-Transactions)
+  * [Address WRC20 Token Transactions](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/address.md#Address-WRC20-Token-Transactions)
   * [Address UTXO List](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/address.md#Address-UTXO-List)
   * [Address Balance History](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/address.md#Address-Balance-History)
-  * [Address DRC20 Balance History](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/address.md#Address-DRC20-Balance-History)
+  * [Address WRC20 Balance History](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/address.md#Address-WRC20-Balance-History)
 * [Contract](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md)
   * [Contract Information](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md#Contract-Information)
   * [Contract Transactions](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md#Contract-Transactions)
   * [Contract Basic Transactions](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md#Contract-Basic-Transactions)
   * [Call Contract](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md#Call-Contract)
   * [Search Logs](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md#Search-Logs)
-* [DRC20](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md)
-  * [DRC20 list](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md#DRC20-list)
-  * [DRC20 Transaction list](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md#DRC20-Transaction-list)
+* [WRC20](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md)
+  * [WRC20 list](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md#WRC20-list)
+  * [WRC20 Transaction list](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/contract.md#WRC20-Transaction-list)
+* [Explorer endpoints](doc/explorer.md)
+  * [Contract verification](doc/explorer.md#contract-verification): `POST /contract/:contract/verify`, `GET /contract/:contract/source`, `GET /contract/:contract/abi`, `GET /contracts/verified`, `GET /compilers`
+  * [Decoding](doc/explorer.md#decoding): `GET /tx/:id/decoded`, `GET /misc/method/:selector`, `GET /misc/event/:topic`
+  * [Pending transactions](doc/explorer.md#pending-transactions): `GET /txs/pending`
+  * [Search](doc/explorer.md#search): `GET /search?q=`
+  * [Statistics](doc/explorer.md#statistics): `GET /stats/summary`, `GET /stats/daily-*`
+  * [WRC20 and WRC721 tokens](doc/explorer.md#drc20-and-drc721-tokens): `GET /drc20/:token`, `GET /drc721/:token[/holders|/inventory|/transfers|/token/:tokenId]`, `GET /drc721/transfers`
+  * [Address additions and CSV export](doc/explorer.md#address-additions-and-csv-export): `GET /address/:address/drc721-tokens`, `GET /address/:address/export/:kind`
+  * [Indexer extras](doc/explorer.md#indexer-extras): `GET /tx/:id/internal`, `GET /address/:address/internal-txs`, `GET /contract/:contract/internal-txs`, `GET /txs/internal`, `GET /address/:address/drc20-transfers`, `GET /address/:address/drc721-transfers`, `GET /contract/:contract/drc20-transfers`, `GET /contract/:contract/drc721-transfers`, `GET /drc20/:token/transfers`, `GET /blocks/forked`; block economics and contract creator fields
+  * [Configuration](doc/explorer.md#configuration)
 
 
 ## API Endpoint

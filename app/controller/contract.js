@@ -9,7 +9,7 @@ class ContractController extends Controller {
     // The indexer (a separate process/repo) writes 'qrc20'/'qrc721' verbatim
     // into the contract.type column -- that's the real, already-indexed data
     // and isn't renamed here. Only the public API surface (this response)
-    // presents it as DRC-20/DRC-721.
+    // presents it as WRC-20/WRC-721.
     const publicType = {qrc20: 'drc20', qrc721: 'drc721'}[summary.type] || summary.type
     ctx.body = {
       address: summary.addressHex.toString('hex'),
@@ -54,8 +54,41 @@ class ContractController extends Controller {
         symbol: item.symbol,
         count: item.count
       })),
-      transactionCount: summary.transactionCount
+      transactionCount: summary.transactionCount,
+      creator: summary.lifecycle ? summary.lifecycle.creator : null,
+      creatorIsContract: summary.lifecycle ? summary.lifecycle.creatorIsContract : false,
+      creationTransaction: summary.lifecycle ? summary.lifecycle.transactionId : null,
+      creationOutputIndex: summary.lifecycle ? summary.lifecycle.outputIndex : null,
+      creationBlockHeight: summary.lifecycle ? summary.lifecycle.blockHeight : null,
+      creationTimestamp: summary.lifecycle ? summary.lifecycle.timestamp : null,
+      creationApproximate: summary.lifecycle ? summary.lifecycle.approximate : false,
+      destructed: summary.lifecycle ? summary.lifecycle.destructed : null,
+      destructHeight: summary.lifecycle ? summary.lifecycle.destructHeight : null
     }
+  }
+
+  // WRC20 / WRC721 transfers in and out of the contract's own address
+  async tokenTransfers() {
+    let {ctx} = this
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    let contractAddress = null
+    if (ctx.query.token) {
+      [contractAddress] = await ctx.service.contract.getContractAddresses([ctx.query.token])
+    }
+    let result = await ctx.service.token.getIndexedTransfers({
+      standard: ctx.params.standard,
+      contractAddress,
+      parties: [ctx.state.contract.contractAddress],
+      blockFilter: true
+    })
+    ctx.assert(result, 404, 'token transfers are not indexed')
+    ctx.body = result
+  }
+
+  async internalTransactions() {
+    let {ctx} = this
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    ctx.body = await ctx.service.internalTransaction.getAddressInternalTransactions(ctx.state.contract.addressIds)
   }
 
   async transactions() {

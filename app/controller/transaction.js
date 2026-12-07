@@ -11,6 +11,37 @@ class TransactionController extends Controller {
     ctx.body = await ctx.service.transaction.transformTransaction(transaction, {brief})
   }
 
+  // Contract calls of a transaction with method and event logs decoded
+  // through the verified ABI, the standard token ABI or the built-in table
+  async decoded() {
+    const {ctx} = this
+    ctx.assert(ctx.params.id && /^[0-9a-f]{64}$/i.test(ctx.params.id), 404)
+    let transaction = await ctx.service.transaction.getTransaction(Buffer.from(ctx.params.id, 'hex'))
+    ctx.assert(transaction, 404)
+    ctx.body = await ctx.service.decode.decodeTransaction(transaction)
+  }
+
+  async internal() {
+    const {ctx} = this
+    ctx.assert(ctx.params.id && /^[0-9a-f]{64}$/i.test(ctx.params.id), 404)
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    let result = await ctx.service.internalTransaction.getTransactionInternalTransactions(Buffer.from(ctx.params.id, 'hex'))
+    ctx.assert(result, 404)
+    ctx.body = {id: ctx.params.id.toLowerCase(), ...result}
+  }
+
+  async allInternal() {
+    const {ctx} = this
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    ctx.body = await ctx.service.internalTransaction.getAllInternalTransactions()
+  }
+
+  async pending() {
+    const {ctx} = this
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    ctx.body = await ctx.service.mempool.getPendingTransactions()
+  }
+
   async transactions() {
     const {ctx} = this
     ctx.assert(ctx.params.ids, 404)

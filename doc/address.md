@@ -6,10 +6,10 @@
   - [Address Transactions](#address-transactions)
   - [Address Basic Transactions](#address-basic-transactions)
   - [Address Contract Transactions](#address-contract-transactions)
-  - [Address DRC20 Token Transactions](#address-drc20-token-transactions)
+  - [Address WRC20 Token Transactions](#address-drc20-token-transactions)
   - [Address UTXO List](#address-utxo-list)
   - [Address Balance History](#address-balance-history)
-  - [Address DRC20 Balance History](#address-drc20-balance-history)
+  - [Address WRC20 Balance History](#address-drc20-balance-history)
 
 
 ## Address Information
@@ -783,7 +783,7 @@ GET /address/QaRg6Nrf5uMEggBGv8v8SpzdK6NqWZEf3F/contract-txs?limit=3&offset=10&f
 ```
 
 
-## Address DRC20 Token Transactions
+## Address WRC20 Token Transactions
 
 **Request URL**
 ```
@@ -1051,7 +1051,7 @@ GET /address/QReceive4V6rE6XU5dqoGLokwhcLnoKnUH/balance-history?limit=5&offset=0
 ```
 
 
-## Address DRC20 Balance History
+## Address WRC20 Balance History
 
 **Request URL**
 ```

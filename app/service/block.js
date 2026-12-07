@@ -29,6 +29,7 @@ class BlockService extends Service {
     if (!result) {
       return null
     }
+    let economics = (await this.getBlockEconomics(result.height, result.height)).get(result.height) || null
     let [prevHeader, nextHeader, transactions, [reward]] = await Promise.all([
       Header.findOne({
         where: {height: result.height - 1},
@@ -46,7 +47,7 @@ class BlockService extends Service {
         order: [['indexInBlock', 'ASC']],
         transaction: this.ctx.state.transaction
       }),
-      this.getBlockRewards(result.height)
+      economics ? [economics.reward] : this.getBlockRewards(result.height)
     ])
     return {
       hash: result.hash,
@@ -72,7 +73,81 @@ class BlockService extends Service {
       miner: result.block.miner.string,
       difficulty: result.difficulty,
       reward,
+      economics,
       confirmations: this.app.blockchainInfo.tip.height - result.height + 1
+    }
+  }
+
+  // Per-block economics kept by the indexer's statistics service, for the
+  // blocks it has processed: Map height -> {fees, reward, minted, gasUsed,
+  // stakeWeight} (BigInt). fees are net of gas refunds; minted = reward - fees.
+  async getBlockEconomics(low, high) {
+    const {schema} = this.ctx.service
+    let result = new Map()
+    if (!await schema.has('block', 'stake_weight')) {
+      return result
+    }
+    high = Math.min(high, await schema.processedHeight())
+    if (high < low) {
+      return result
+    }
+    const db = this.ctx.model
+    const {sql} = this.ctx.helper
+    let rows = await db.query(sql`
+      SELECT height, fees, reward, minted, gas_used AS gasUsed, stake_weight AS stakeWeight FROM block
+      WHERE height BETWEEN ${low} AND ${high}
+    `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
+    for (let row of rows) {
+      result.set(row.height, {
+        fees: BigInt(row.fees),
+        reward: BigInt(row.reward),
+        minted: BigInt(row.minted),
+        gasUsed: BigInt(row.gasUsed),
+        stakeWeight: BigInt(row.stakeWeight)
+      })
+    }
+    return result
+  }
+
+  // Blocks the indexer disconnected in a reorg, newest first
+  async getForkedBlocks() {
+    const {schema} = this.ctx.service
+    if (!await schema.has('forked_block')) {
+      return {totalCount: 0, blocks: []}
+    }
+    const db = this.ctx.model
+    const {sql} = this.ctx.helper
+    let {limit, offset} = this.ctx.state.pagination
+    let [[{totalCount}], rows] = await Promise.all([
+      db.query('SELECT COUNT(*) AS totalCount FROM forked_block', {type: db.QueryTypes.SELECT}),
+      db.query(sql`
+        SELECT
+          list.hash AS hash, list.height AS height, list.timestamp AS timestamp, list.size AS size, list.weight AS weight,
+          list.transactions_count AS transactionCount, list.contract_transactions_count AS contractTransactionCount,
+          list.reward AS reward, list.detected_at AS detectedAt, address.string AS miner, header.hash AS canonicalHash
+        FROM (
+          SELECT * FROM forked_block ORDER BY height DESC, detected_at DESC, hash ASC LIMIT ${offset}, ${limit}
+        ) list
+        LEFT JOIN address ON address._id = list.miner_id
+        LEFT JOIN header ON header.height = list.height
+        ORDER BY list.height DESC, list.detected_at DESC, list.hash ASC
+      `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
+    ])
+    return {
+      totalCount: Number(totalCount),
+      blocks: rows.map(row => ({
+        hash: row.hash.toString('hex'),
+        height: row.height,
+        timestamp: row.timestamp,
+        size: row.size,
+        weight: row.weight,
+        transactionCount: row.transactionCount,
+        contractTransactionCount: row.contractTransactionCount,
+        miner: row.miner || null,
+        reward: BigInt(row.reward).toString(),
+        detectedAt: row.detectedAt,
+        canonicalHash: row.canonicalHash ? row.canonicalHash.toString('hex') : null
+      }))
     }
   }
 
@@ -142,7 +217,7 @@ class BlockService extends Service {
         WHERE l.height = header.height AND l.height = block.height AND address._id = block.miner_id
         ORDER BY l.height ASC
       `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
-    } else { 
+    } else {
       blocks = await db.query(sql`
         SELECT
           header.hash AS hash, l.height AS height, header.timestamp AS timestamp,
@@ -218,6 +293,24 @@ class BlockService extends Service {
     return result
   }
 
+  // rewards of the blocks low..high (in order); from the indexer's block
+  // economics when it covers the whole range, which then rides along as
+  // result.economics
+  async getBlockRewardsOrEconomics(low, high) {
+    let economics = await this.getBlockEconomics(low, high)
+    if (economics.size === high - low + 1) {
+      let rewards = []
+      for (let height = low; height <= high; ++height) {
+        rewards.push(economics.get(height).reward)
+      }
+      rewards.economics = economics
+      return rewards
+    }
+    let rewards = await this.getBlockRewards(low, high + 1)
+    rewards.economics = economics.size ? economics : null
+    return rewards
+  }
+
   async getBlockSummary(blocks) {
     const db = this.ctx.model
     const {Header} = db
@@ -238,8 +331,9 @@ class BlockService extends Service {
         attributes: ['timestamp'],
         transaction: this.ctx.state.transaction
       }),
-      this.getBlockRewards(blocks[0].height, blocks[blocks.length - 1].height + 1)
+      this.getBlockRewardsOrEconomics(blocks[0].height, blocks[blocks.length - 1].height)
     ])
+    let economics = rewards.economics
     let result = []
     for (let i = blocks.length; --i >= 0;) {
       let block = blocks[i]
@@ -257,7 +351,8 @@ class BlockService extends Service {
         interval,
         size: block.size,
         miner: block.miner,
-        reward: rewards[i]
+        reward: rewards[i],
+        economics: economics ? economics.get(block.height) : null
       })
     }
     return result
@@ -269,7 +364,14 @@ class BlockService extends Service {
     const {sql} = this.ctx.helper
     const {Block} = db
     const {gte: $gte} = this.app.Sequelize.Op
-    let fromBlockHeight = lastNBlocks == null ? fromBlock : Math.max(this.app.blockchainInfo.height - lastNBlocks + 1, fromBlock)
+    let fromBlockHeight = fromBlock
+    if (lastNBlocks != null) {
+      let tip = this.app.blockchainInfo && Number(this.app.blockchainInfo.height)
+      if (!Number.isFinite(tip)) {
+        tip = Number(await Block.max('height', {transaction: this.ctx.state.transaction})) || 0
+      }
+      fromBlockHeight = Math.max(tip - lastNBlocks + 1, fromBlock)
+    }
     let {limit, offset} = this.ctx.state.pagination
     let totalCount = await Block.count({
       where: {height: {[$gte]: fromBlockHeight}},

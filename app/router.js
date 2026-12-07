@@ -4,6 +4,8 @@ module.exports = app => {
   const blockFilterMiddleware = middleware.blockFilter()
   const contractMiddleware = middleware.contract()
   const paginationMiddleware = middleware.pagination()
+  const verificationLimit = middleware.routeLimit({name: 'verify', ...app.config.verification.ratelimit}, app)
+  const exportLimit = middleware.routeLimit({name: 'export', ...app.config.csvExport.ratelimit}, app)
 
   router.get('/info', controller.info.index)
   router.get('/supply', controller.info.supply)
@@ -17,6 +19,11 @@ module.exports = app => {
     paginationMiddleware,
     controller.block.blockList
   )
+  router.get(
+    '/blocks/forked',
+    middleware.pagination({defaultPageSize: 25}),
+    controller.block.forked
+  )
   router.get('/block/:block', controller.block.block)
   router.get('/raw-block/:block', controller.block.rawBlock)
   router.get('/recent-blocks', controller.block.recent)
@@ -27,6 +34,23 @@ module.exports = app => {
     controller.transaction.list
   )
   router.get('/tx/:id', controller.transaction.transaction)
+  router.get(
+    '/tx/:id/internal',
+    paginationMiddleware,
+    controller.transaction.internal
+  )
+  router.get('/tx/:id/decoded', controller.transaction.decoded)
+  // before /txs/:ids, which would take "pending" as a list of ids
+  router.get(
+    '/txs/pending',
+    middleware.pagination({defaultPageSize: 50}),
+    controller.transaction.pending
+  )
+  router.get(
+    '/txs/internal',
+    middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
+    controller.transaction.allInternal
+  )
   router.get('/txs/:ids', controller.transaction.transactions)
   router.get('/raw-tx/:id', controller.transaction.rawTransaction)
   router.get('/recent-txs', controller.transaction.recent)
@@ -103,6 +127,26 @@ module.exports = app => {
     controller.address.qrc20TokenMempoolTransactions
   )
   router.get(
+    '/address/:address/drc721-tokens',
+    addressMiddleware, paginationMiddleware,
+    controller.address.qrc721Tokens
+  )
+  router.get(
+    '/address/:address/export/:kind(txs|drc20-transfers|drc721-transfers)',
+    exportLimit, addressMiddleware,
+    controller.address.exportCSV
+  )
+  router.get(
+    '/address/:address/:standard(drc20|drc721)-transfers',
+    addressMiddleware, middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
+    controller.address.tokenTransfers
+  )
+  router.get(
+    '/address/:address/internal-txs',
+    addressMiddleware, middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
+    controller.address.internalTransactions
+  )
+  router.get(
     '/address/:address/utxo',
     addressMiddleware,
     controller.address.utxo
@@ -134,14 +178,45 @@ module.exports = app => {
     controller.contract.allTransactions
   )
   router.get(
+    '/contracts/verified',
+    paginationMiddleware,
+    controller.verification.list
+  )
+  router.get('/compilers', controller.verification.compilers)
+  router.get(
     '/contract/:contract',
     contractMiddleware,
     controller.contract.summary
+  )
+  router.post(
+    '/contract/:contract/verify',
+    verificationLimit, contractMiddleware,
+    controller.verification.verify
+  )
+  router.get(
+    '/contract/:contract/source',
+    contractMiddleware,
+    controller.verification.source
+  )
+  router.get(
+    '/contract/:contract/abi',
+    contractMiddleware,
+    controller.verification.abi
   )
   router.get(
     '/contract/:contract/txs',
     contractMiddleware, paginationMiddleware, blockFilterMiddleware,
     controller.contract.transactions
+  )
+  router.get(
+    '/contract/:contract/:standard(drc20|drc721)-transfers',
+    contractMiddleware, middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
+    controller.contract.tokenTransfers
+  )
+  router.get(
+    '/contract/:contract/internal-txs',
+    contractMiddleware, middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
+    controller.contract.internalTransactions
   )
   router.get(
     '/contract/:contract/basic-txs',
@@ -189,14 +264,54 @@ module.exports = app => {
     controller.drc20.transactions
   )
   router.get(
+    '/drc20/:token/transfers',
+    middleware.contract('token'), middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
+    controller.drc20.transfers
+  )
+  router.get(
     '/drc20/:token/rich-list',
     middleware.contract('token'), paginationMiddleware,
     controller.drc20.richList
   )
   router.get(
+    '/drc20/:token',
+    middleware.contract('token'),
+    controller.drc20.summary
+  )
+  router.get(
     '/drc721',
     paginationMiddleware,
     controller.drc721.list
+  )
+  router.get(
+    '/drc721/transfers',
+    paginationMiddleware,
+    controller.drc721.allTransfers
+  )
+  router.get(
+    '/drc721/:token',
+    middleware.contract('token'),
+    controller.drc721.summary
+  )
+  router.get(
+    '/drc721/:token/holders',
+    middleware.contract('token'), paginationMiddleware,
+    controller.drc721.holders
+  )
+  router.get(
+    '/drc721/:token/inventory',
+    middleware.contract('token'), paginationMiddleware,
+    controller.drc721.inventory
+  )
+  router.get(
+    '/drc721/:token/transfers',
+    middleware.contract('token'), paginationMiddleware, blockFilterMiddleware,
+    controller.drc721.transfers
+  )
+  router.get(
+    '/drc721/:token/token/:tokenId',
+    middleware.contract('token'),
+    controller.drc721.tokenInfo
   )
 
   router.get(`/search`, controller.misc.classify)
@@ -211,13 +326,20 @@ module.exports = app => {
     controller.misc.biggestMiners
   )
   router.get('/misc/prices', controller.misc.prices)
+  router.get('/misc/method/:selector', controller.misc.method)
+  router.get('/misc/event/:topic', controller.misc.event)
 
+  router.get('/stats/summary', controller.statistics.summary)
   router.get('/stats/daily-transactions', controller.statistics.dailyTransactions)
   router.get('/stats/block-interval', controller.statistics.blockInterval)
   router.get('/stats/address-growth', controller.statistics.addressGrowth)
   router.get(
     '/stats/:name(daily-blocks|daily-supply|daily-stakers|daily-contracts|daily-delegations|balance-distribution)',
     controller.statistics.chart
+  )
+  router.get(
+    '/stats/:name(daily-block-size|daily-block-time|daily-fees|daily-gas-used|daily-new-contracts|daily-active-addresses|daily-token-transfers|daily-new-tokens|daily-staking-rewards)',
+    controller.statistics.daily
   )
 
   io.route('subscribe', io.controller.default.subscribe)

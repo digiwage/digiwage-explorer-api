@@ -38,8 +38,29 @@ class BlockController extends Controller {
       miner: block.miner,
       difficulty: block.difficulty,
       reward: block.reward.toString(),
+      ...this.formatEconomics(block.economics),
       confirmations: this.app.blockchainInfo.tip.height - block.height + 1
     }
+  }
+
+  // fees (net of gas refunds), minted, gasUsed, stakeWeight: present once
+  // the indexer's statistics service has processed the block
+  formatEconomics(economics) {
+    if (!economics) {
+      return {}
+    }
+    return {
+      fees: economics.fees.toString(),
+      minted: economics.minted.toString(),
+      gasUsed: Number(economics.gasUsed),
+      stakeWeight: economics.stakeWeight.toString()
+    }
+  }
+
+  async forked() {
+    const {ctx} = this
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    ctx.body = await ctx.service.block.getForkedBlocks()
   }
 
   async rawBlock() {
@@ -79,7 +100,8 @@ class BlockController extends Controller {
       size: block.size,
       transactionCount: block.transactionsCount,
       miner: block.miner,
-      reward: block.reward.toString()
+      reward: block.reward.toString(),
+      ...this.formatEconomics(block.economics)
     }))
   }
 
@@ -103,7 +125,8 @@ class BlockController extends Controller {
         size: block.size,
         transactionCount: block.transactionsCount,
         miner: block.miner,
-        reward: block.reward.toString()
+        reward: block.reward.toString(),
+        ...this.formatEconomics(block.economics)
       }))
     }
   }
@@ -120,7 +143,8 @@ class BlockController extends Controller {
       size: block.size,
       transactionCount: block.transactionsCount,
       miner: block.miner,
-      reward: block.reward.toString()
+      reward: block.reward.toString(),
+      ...this.formatEconomics(block.economics)
     }))
   }
 }

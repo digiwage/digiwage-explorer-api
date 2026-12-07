@@ -1,6 +1,6 @@
 const {Service} = require('egg')
 
-class DRC20Service extends Service {
+class WRC20Service extends Service {
   async listQRC20Tokens() {
     const db = this.ctx.model
     const {Drc20Statistics: QRC20Statistics} = db
@@ -695,4 +695,4 @@ class DRC20Service extends Service {
   }
 }
 
-module.exports = DRC20Service
+module.exports = WRC20Service

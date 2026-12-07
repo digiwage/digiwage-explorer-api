@@ -16,9 +16,10 @@ class AddressService extends Service {
       qrc721Balances,
       ranking,
       blocksMined,
-      transactionCount
+      transactionCount,
+      {first: firstTransaction, last: lastTransaction}
     ] = await Promise.all([
-      balanceService.getTotalBalanceChanges(addressIds),
+      this.getIndexedSummary(addressIds).then(summary => summary || balanceService.getTotalBalanceChanges(addressIds)),
       balanceService.getUnconfirmedBalance(addressIds),
       balanceService.getStakingBalance(addressIds),
       balanceService.getMatureBalance(p2pkhAddressIds),
@@ -27,6 +28,7 @@ class AddressService extends Service {
       balanceService.getBalanceRanking(addressIds),
       Block.count({where: {minerId: {[$in]: p2pkhAddressIds}, height: {[$gt]: 0}}, transaction: this.ctx.state.transaction}),
       this.getAddressTransactionCount(addressIds, rawAddresses),
+      this.getIndexedSummary(addressIds).then(summary => summary || this.getFirstAndLastTransactions(addressIds))
     ])
     return {
       balance: totalReceived - totalSent,
@@ -39,8 +41,112 @@ class AddressService extends Service {
       qrc721Balances,
       ranking,
       transactionCount,
-      blocksMined
+      blocksMined,
+      firstTransaction,
+      lastTransaction
     }
+  }
+
+  // Totals, first and last transaction of one address from the indexer's
+  // address_summary, or null when it is not available or not up to date for
+  // this address (statistics lagging the tip, several addresses at once).
+  // {totalReceived, totalSent, first, last, transactionCount}
+  getIndexedSummary(addressIds) {
+    if (!this.ctx.state.indexedAddressSummary) {
+      this.ctx.state.indexedAddressSummary = this.loadIndexedSummary(addressIds)
+    }
+    return this.ctx.state.indexedAddressSummary
+  }
+
+  async loadIndexedSummary(addressIds) {
+    const {schema} = this.ctx.service
+    if (addressIds.length !== 1 || !await schema.has('address_summary')) {
+      return null
+    }
+    const db = this.ctx.model
+    const {sql} = this.ctx.helper
+    let processed = await schema.processedHeight()
+    if (processed < 0) {
+      return null
+    }
+    let [[summary], [newer]] = await Promise.all([
+      db.query(sql`
+        SELECT
+          transaction_count AS transactionCount, total_received AS totalReceived, total_sent AS totalSent,
+          first_height AS firstHeight, first_index_in_block AS firstIndex,
+          last_height AS lastHeight, last_index_in_block AS lastIndex
+        FROM address_summary WHERE address_id = ${addressIds[0]}
+      `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction}),
+      // balance changes the statistics service has not seen yet (newer
+      // blocks or the mempool, which the existing totals include)
+      db.query(sql`
+        SELECT 1 AS found FROM balance_change
+        WHERE address_id = ${addressIds[0]} AND block_height > ${processed}
+        LIMIT 1
+      `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
+    ])
+    if (newer) {
+      return null
+    }
+    if (!summary) {
+      return {totalReceived: 0n, totalSent: 0n, first: null, last: null, transactionCount: 0}
+    }
+    let describe = async (height, index) => {
+      let [row] = await db.query(sql`
+        SELECT tx.id AS id, header.timestamp AS timestamp FROM transaction tx
+        LEFT JOIN header ON header.height = tx.block_height
+        WHERE tx.block_height = ${height} AND tx.index_in_block = ${index}
+      `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
+      return row ? {id: row.id.toString('hex'), blockHeight: height, timestamp: row.timestamp} : null
+    }
+    let [first, last] = await Promise.all([
+      describe(summary.firstHeight, summary.firstIndex),
+      describe(summary.lastHeight, summary.lastIndex)
+    ])
+    return {
+      totalReceived: BigInt(summary.totalReceived),
+      totalSent: BigInt(summary.totalSent),
+      first,
+      last,
+      transactionCount: summary.transactionCount
+    }
+  }
+
+  // First and latest confirmed transactions that changed the coin balance
+  // (token-only transfers are not considered): {id, blockHeight, timestamp}
+  async getFirstAndLastTransactions(addressIds) {
+    const db = this.ctx.model
+    const {sql} = this.ctx.helper
+    let ids = addressIds.slice(0, 20)
+    let find = async (addressId, order) => {
+      let [item] = await db.query(sql`
+        SELECT transaction_id AS _id, block_height AS blockHeight, index_in_block AS indexInBlock FROM balance_change
+        WHERE address_id = ${addressId} AND block_height < ${0xffffffff}
+        ORDER BY block_height ${{raw: order}}, index_in_block ${{raw: order}}, transaction_id ${{raw: order}}
+        LIMIT 1
+      `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
+      return item
+    }
+    let key = item => [item.blockHeight, item.indexInBlock]
+    let pick = (list, sign) => list.filter(Boolean).sort((x, y) => {
+      let [a, b] = [key(x), key(y)]
+      return sign * (a[0] - b[0] || a[1] - b[1])
+    })[0]
+    let [firsts, lasts] = await Promise.all([
+      Promise.all(ids.map(id => find(id, 'ASC'))),
+      Promise.all(ids.map(id => find(id, 'DESC')))
+    ])
+    let describe = async item => {
+      if (!item) return null
+      let [row] = await db.query(sql`
+        SELECT tx.id AS id, header.timestamp AS timestamp FROM transaction tx
+        LEFT JOIN header ON header.height = tx.block_height
+        WHERE tx._id = ${item._id}
+      `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
+      return row ? {id: row.id.toString('hex'), blockHeight: item.blockHeight, timestamp: row.timestamp} : null
+    }
+    let [first, last] = await Promise.all([describe(pick(firsts, 1)), describe(pick(lasts, -1))])
+    return {first, last}
   }
 
   async getAddressTransactionCount(addressIds, rawAddresses) {

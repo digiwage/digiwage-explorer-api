@@ -1,6 +1,6 @@
 const {Controller} = require('egg')
 
-class DRC20Controller extends Controller {
+class WRC20Controller extends Controller {
   async list() {
     const {ctx} = this
     let {totalCount, tokens} = await ctx.service.drc20.listQRC20Tokens()
@@ -18,6 +18,14 @@ class DRC20Controller extends Controller {
         transactions: item.transactions
       }))
     }
+  }
+
+  async summary() {
+    const {ctx} = this
+    ctx.assert(ctx.state.token.type === 'qrc20', 404)
+    let summary = await ctx.service.token.getQRC20Summary(ctx.state.token.contractAddress)
+    ctx.assert(summary, 404)
+    ctx.body = summary
   }
 
   async allTransactions() {
@@ -66,6 +74,18 @@ class DRC20Controller extends Controller {
     }
   }
 
+  // decoded transfers of one WRC20 token (indexer table token_transfer)
+  async transfers() {
+    const {ctx} = this
+    ctx.assert(ctx.state.token.type === 'qrc20', 404)
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    let result = await ctx.service.token.getIndexedTransfers({
+      standard: 'drc20', contractAddress: ctx.state.token.contractAddress, blockFilter: true
+    })
+    ctx.assert(result, 404, 'token transfers are not indexed')
+    ctx.body = result
+  }
+
   async richList() {
     const {ctx} = this
     ctx.assert(ctx.state.token.type === 'qrc20', 404)
@@ -81,4 +101,4 @@ class DRC20Controller extends Controller {
   }
 }
 
-module.exports = DRC20Controller
+module.exports = WRC20Controller

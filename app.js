@@ -9,17 +9,24 @@ module.exports = app => {
   })
 
   app.messenger.on('update-richlist', async () => {
+    if (app.config.disableTableUpdates) return
     let ctx = app.createAnonymousContext()
     await ctx.service.balance.updateRichList()
   })
 
   app.messenger.on('update-qrc20-statistics', async () => {
+    if (app.config.disableTableUpdates) return
     let ctx = app.createAnonymousContext()
     await ctx.service.drc20.updateQRC20Statistics()
   })
 
+  // Series served from the indexer's statistics_daily (when present) are not
+  // recomputed by the unbounded queries below.
+  const indexedStatistics = async ctx => await ctx.service.statistics.getIndexedDays() != null
+
   app.messenger.on('update-daily-transactions', async () => {
     let ctx = app.createAnonymousContext()
+    if (await indexedStatistics(ctx)) return
     let dailyTransactions = await ctx.service.statistics.getDailyTransactions()
     await app.redis.hset(app.name, 'daily-transactions', JSON.stringify(dailyTransactions))
   })
@@ -32,13 +39,13 @@ module.exports = app => {
 
   app.messenger.on('update-address-growth', async () => {
     let ctx = app.createAnonymousContext()
+    if (await indexedStatistics(ctx)) return
     let addressGrowth = await ctx.service.statistics.getAddressGrowth()
     await app.redis.hset(app.name, 'address-growth', JSON.stringify(addressGrowth))
   })
 
   // Chart statistics: recomputed on the same 2 minute cycle, served from redis
   const chartStatistics = {
-    'daily-blocks': 'getDailyBlocks',
     'daily-supply': 'getDailySupply',
     'daily-stakers': 'getDailyStakers',
     'daily-contracts': 'getDailyContracts',
@@ -47,7 +54,14 @@ module.exports = app => {
   }
   app.messenger.on('update-chart-statistics', async () => {
     let ctx = app.createAnonymousContext()
+    try {
+      await ctx.service.statistics.updateDailyStatistics()
+    } catch (err) {
+      ctx.logger.error('update daily statistics failed', err)
+    }
+    let indexed = await indexedStatistics(ctx).catch(() => false)
     for (let [key, method] of Object.entries(chartStatistics)) {
+      if (indexed && ['daily-supply', 'daily-stakers'].includes(key)) continue
       try {
         let value = await ctx.service.statistics[method]()
         await app.redis.hset(app.name, key, JSON.stringify(value))

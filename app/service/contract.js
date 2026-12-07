@@ -70,10 +70,12 @@ class ContractService extends Service {
           as: 'qrc20',
           required: false,
           attributes: ['name', 'symbol', 'decimals', 'totalSupply', 'version'],
+          // statistics rows are filled by a periodic job; a token is still
+          // a token before its first run
           include: [{
             model: QRC20Statistics,
             as: 'statistics',
-            required: true
+            required: false
           }]
         },
         {
@@ -91,14 +93,16 @@ class ContractService extends Service {
       qrc20Balances,
       qrc721Balances,
       transactionCount,
-      bytecode
+      bytecode,
+      lifecycle
     ] = await Promise.all([
       balanceService.getTotalBalanceChanges(addressIds),
       balanceService.getUnconfirmedBalance(addressIds),
       qrc20Service.getAllQRC20Balances([contractAddress]),
       qrc721Service.getAllQRC721Balances([contractAddress]),
       this.getContractTransactionCount(contractAddress, addressIds),
-      this.getContractBytecode(contract.bytecodeSha256sum)
+      this.getContractBytecode(contract.bytecodeSha256sum),
+      this.getContractLifecycle(contractAddress)
     ])
     return {
       address: contractAddress.toString('hex'),
@@ -113,8 +117,8 @@ class ContractService extends Service {
           decimals: contract.qrc20.decimals,
           totalSupply: contract.qrc20.totalSupply,
           version: contract.qrc20.version,
-          holders: contract.qrc20.statistics.holders,
-          transactions: contract.qrc20.statistics.transactions
+          holders: contract.qrc20.statistics ? contract.qrc20.statistics.holders : 0,
+          transactions: contract.qrc20.statistics ? contract.qrc20.statistics.transactions : 0
         }
       } : {},
       ...contract.type === 'qrc721' ? {
@@ -130,7 +134,75 @@ class ContractService extends Service {
       unconfirmed,
       qrc20Balances,
       qrc721Balances,
-      transactionCount
+      transactionCount,
+      lifecycle
+    }
+  }
+
+  // Creator, creation transaction and self-destruct state of a contract:
+  // {creator, creatorIsContract, transactionId, outputIndex, blockHeight,
+  // timestamp, approximate, destructed, destructHeight}. From the indexer's
+  // contract columns when present, otherwise from the first receipt.
+  async getContractLifecycle(contractAddress) {
+    if (!await this.ctx.service.schema.has('contract', 'destructed')) {
+      let creation = await this.ctx.service.verification.getContractCreation(contractAddress)
+      return {
+        creator: creation ? creation.creator : null,
+        creatorIsContract: false,
+        transactionId: creation ? creation.transactionId.toString('hex') : null,
+        outputIndex: creation ? creation.outputIndex : null,
+        blockHeight: creation ? creation.blockHeight : null,
+        timestamp: creation ? creation.timestamp : null,
+        approximate: false,
+        destructed: null,
+        destructHeight: null
+      }
+    }
+    const {Address} = this.app.qtuminfo.lib
+    const db = this.ctx.model
+    const {sql} = this.ctx.helper
+    let [row] = await db.query(sql`
+      SELECT
+        contract.create_height AS createHeight, contract.create_output_index AS outputIndex,
+        contract.creator_type AS creatorType, contract.creator_data AS creatorData,
+        contract.destructed AS destructed, contract.destruct_height AS destructHeight,
+        tx.id AS transactionId, header.timestamp AS timestamp
+      FROM contract
+      LEFT JOIN transaction tx ON tx._id = contract.create_transaction_id
+      LEFT JOIN header ON header.height = contract.create_height
+      WHERE contract.address = ${contractAddress}
+    `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
+    if (!row) {
+      return null
+    }
+    let creator = null
+    let creatorIsContract = false
+    if (row.creatorData && row.creatorType != null) {
+      if (row.creatorType >= db.Address.parseType('contract')) {
+        creator = row.creatorData.toString('hex')
+        creatorIsContract = true
+      } else {
+        try {
+          creator = new Address({
+            type: db.Address.getType(row.creatorType),
+            data: row.creatorData,
+            chain: this.app.chain
+          }).toString()
+        } catch (err) {}
+      }
+    }
+    let mempool = row.createHeight === 0xffffffff
+    return {
+      creator,
+      creatorIsContract,
+      transactionId: row.transactionId ? row.transactionId.toString('hex') : null,
+      outputIndex: row.transactionId ? row.outputIndex : null,
+      blockHeight: row.createHeight == null || mempool ? null : row.createHeight,
+      timestamp: row.createHeight == null || mempool ? null : row.timestamp,
+      // contracts created by a contract are found through their first log
+      approximate: creatorIsContract,
+      destructed: Boolean(row.destructed),
+      destructHeight: row.destructed && row.destructHeight != null ? row.destructHeight : null
     }
   }
 
@@ -437,7 +509,10 @@ class ContractService extends Service {
     const {sql} = this.ctx.helper
     let {limit, offset} = this.ctx.state.pagination
 
-    let blockFilter = this.ctx.service.block.getRawBlockFilter('receipt.block_height')
+    // logs carry their block height: filtering on it lets the (address,
+    // block) / (address, topic1, block) / (topicN, block) indexes serve the
+    // query without joining the receipts
+    let blockFilter = this.ctx.service.block.getRawBlockFilter('log.block_height')
     let contractFilter = contract ? sql`log.address = ${contract}` : 'TRUE'
     let topic1Filter = topic1 ? sql`log.topic1 = ${topic1}` : 'TRUE'
     let topic2Filter = topic2 ? sql`log.topic2 = ${topic2}` : 'TRUE'
@@ -445,8 +520,8 @@ class ContractService extends Service {
     let topic4Filter = topic4 ? sql`log.topic4 = ${topic4}` : 'TRUE'
 
     let [{count: totalCount}] = await db.query(sql`
-      SELECT COUNT(DISTINCT(log._id)) AS count from evm_receipt receipt, evm_receipt_log log
-      WHERE receipt._id = log.receipt_id AND ${blockFilter} AND ${{raw: contractFilter}}
+      SELECT COUNT(*) AS count FROM evm_receipt_log log
+      WHERE ${blockFilter} AND ${{raw: contractFilter}}
         AND ${{raw: topic1Filter}} AND ${{raw: topic2Filter}} AND ${{raw: topic3Filter}} AND ${{raw: topic4Filter}}
     `, {type: db.QueryTypes.SELECT, transaction: this.ctx.transaction})
     if (totalCount === 0) {
@@ -454,8 +529,8 @@ class ContractService extends Service {
     }
 
     let ids = (await db.query(sql`
-      SELECT log._id AS _id from evm_receipt receipt, evm_receipt_log log
-      WHERE receipt._id = log.receipt_id AND ${blockFilter} AND ${{raw: contractFilter}}
+      SELECT log._id AS _id FROM evm_receipt_log log
+      WHERE ${blockFilter} AND ${{raw: contractFilter}}
         AND ${{raw: topic1Filter}} AND ${{raw: topic2Filter}} AND ${{raw: topic3Filter}} AND ${{raw: topic4Filter}}
       ORDER BY log._id ASC
       LIMIT ${offset}, ${limit}

@@ -1,13 +1,13 @@
 const {Service} = require('egg')
 
-class DRC721Service extends Service {
+class WRC721Service extends Service {
   async listQRC721Tokens() {
     const db = this.ctx.model
     const {sql} = this.ctx.helper
     let {limit, offset} = this.ctx.state.pagination
 
     let [{totalCount}] = await db.query(sql`
-      SELECT COUNT(DISTINCT(qrc721_token.contract_address)) AS count FROM qrc721_token
+      SELECT COUNT(DISTINCT(qrc721_token.contract_address)) AS totalCount FROM qrc721_token
       INNER JOIN qrc721 USING (contract_address)
     `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
     let list = await db.query(sql`
@@ -70,4 +70,4 @@ class DRC721Service extends Service {
   }
 }
 
-module.exports = DRC721Service
+module.exports = WRC721Service

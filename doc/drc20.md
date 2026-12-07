@@ -1,11 +1,11 @@
-# DRC20 API
+# WRC20 API
 
-- [DRC20 API](#DRC20-API)
-  - [DRC20 list](#DRC20-list)
-  - [DRC20 Transaction list](#DRC20-Transaction-list)
+- [WRC20 API](#WRC20-API)
+  - [WRC20 list](#WRC20-list)
+  - [WRC20 Transaction list](#WRC20-Transaction-list)
 
 
-## DRC20 list
+## WRC20 list
 List all drc20 tokens order by transfer transactions count.
 
 **Request URL**
@@ -158,7 +158,7 @@ GET /drc20?limit=10&offset=0
 ```
 
 
-## DRC20 Transaction list
+## WRC20 Transaction list
 
 **Request URL**
 ```

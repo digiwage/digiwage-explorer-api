@@ -34,7 +34,55 @@ class AddressController extends Controller {
       })),
       ranking: summary.ranking,
       transactionCount: summary.transactionCount,
-      blocksMined: summary.blocksMined
+      blocksMined: summary.blocksMined,
+      firstTransaction: summary.firstTransaction,
+      lastTransaction: summary.lastTransaction
+    }
+  }
+
+  async qrc721Tokens() {
+    let {ctx} = this
+    const {Address: RawAddress} = this.app.qtuminfo.lib
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    let hexAddresses = ctx.state.address.rawAddresses
+      .filter(address => address.type === RawAddress.PAY_TO_PUBLIC_KEY_HASH)
+      .map(address => address.data)
+    ctx.body = await ctx.service.token.getAddressQRC721Tokens(hexAddresses)
+  }
+
+  // WRC20 / WRC721 transfers in and out of the address (decoded by the
+  // indexer), newest first; ?token= restricts to one token contract
+  async tokenTransfers() {
+    let {ctx} = this
+    const {Address: RawAddress} = this.app.qtuminfo.lib
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    let standard = ctx.params.standard
+    let contractAddress = null
+    if (ctx.query.token) {
+      [contractAddress] = await ctx.service.contract.getContractAddresses([ctx.query.token])
+    }
+    let parties = ctx.state.address.rawAddresses
+      .filter(address => address.type === RawAddress.PAY_TO_PUBLIC_KEY_HASH)
+      .map(address => address.data)
+    let result = await ctx.service.token.getIndexedTransfers({standard, contractAddress, parties, blockFilter: true})
+    ctx.assert(result, 404, 'token transfers are not indexed')
+    ctx.body = result
+  }
+
+  async internalTransactions() {
+    let {ctx} = this
+    ctx.assert(ctx.state.pagination.limit <= 100, 400)
+    ctx.body = await ctx.service.internalTransaction.getAddressInternalTransactions(ctx.state.address.addressIds)
+  }
+
+  async exportCSV() {
+    let {ctx} = this
+    let options = ctx.service.export.parseOptions(ctx.query)
+    let {kind} = ctx.params
+    if (kind === 'txs') {
+      await ctx.service.export.exportTransactions(ctx.state.address, options)
+    } else {
+      await ctx.service.export.exportTokenTransfers(ctx.state.address, kind.replace('-transfers', ''), options)
     }
   }
 
