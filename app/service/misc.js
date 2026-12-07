@@ -2,6 +2,49 @@ const {Service} = require('egg')
 
 class MiscService extends Service {
   async classify(id) {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+      const {ctx} = this, db = ctx.model
+      ctx.assert(typeof id === 'string' && id.length > 0 && id.length <= 128 && id === id.trim(), 400, 'Invalid search query')
+      const E = require('../lib/token-evidence')
+      const read = async tx => {
+        const t = await E.tip(db, tx)
+        ctx.assert(t, 503, 'Canonical SQL checkpoint unavailable')
+        if (/^(0|[1-9]\d{0,9})$/.test(id) && Number(id) <= t.height) {
+          const block = await db.Block.findOne({where: {height: Number(id)}, attributes: ['height'], transaction: tx})
+          if (block) return {type: 'block', id: String(block.height)}
+        }
+        if (/^[0-9a-f]{64}$/i.test(id)) {
+          const binary = Buffer.from(id, 'hex')
+          const block = await db.Block.findOne({where: {hash: binary}, attributes: ['height'], transaction: tx})
+          if (block && block.height <= t.height) return {type: 'block', id: String(block.height)}
+          const row = await db.Transaction.findOne({where: {id: binary}, attributes: ['blockHeight'], transaction: tx})
+          if (row && row.blockHeight <= t.height) return {type: 'transaction', id: id.toLowerCase()}
+        }
+        const {Address} = this.app.chainlib.lib
+        if (/^[0-9a-f]{40}$/i.test(id)) {
+          const row = await db.Contract.findOne({where: {address: Buffer.from(id, 'hex')}, attributes: ['address'], transaction: tx})
+          if (row) return {type: 'contract', id: id.toLowerCase()}
+        }
+        let parsed
+        try { parsed = Address.fromString(id, this.app.chain) } catch (_) {}
+        if (parsed && ![Address.CONTRACT, Address.EVM_CONTRACT].includes(parsed.type)) {
+          const row = await db.Address.findOne({where: {string: id}, attributes: ['string'], transaction: tx})
+          if (row && row.string === id) return {type: 'address', id}
+        }
+        // Only exact, unique names/symbols from authenticated historical evidence.
+        const rows = await E.select(db, `SELECT e.height,LOWER(HEX(e.block_hash)) hash,LOWER(HEX(e.evidence_hash)) digest,e.body FROM dwe_token_evidence e JOIN block b ON b.height=e.height AND b.hash=e.block_hash WHERE e.height<=? ORDER BY e.height DESC LIMIT 1`, [t.height], tx)
+        if (rows.length === 1) {
+          const r = rows[0], d = E.parse(r.body, r.digest)
+          if (d.height === r.height && d.hash === r.hash) {
+            const hits = d.records.filter(x => x.name.toLowerCase() === id.toLowerCase() || x.symbol.toLowerCase() === id.toLowerCase())
+            if (hits.length === 1) return {type: 'contract', id: hits[0].address, coverage: 'HISTORICAL_NAME_MATCH'}
+          }
+        }
+        return {}
+      }
+      return ctx.state.transaction ? read(ctx.state.transaction) : db.transaction({isolationLevel:'REPEATABLE READ'}, read)
+    }
+
     const db = this.ctx.model
     const {Block, Transaction, Contract, Wrc20: WRC20, where, fn, literal} = db
     const {or: $or, like: $like} = this.app.Sequelize.Op

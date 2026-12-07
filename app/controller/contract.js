@@ -1,5 +1,10 @@
 const {Controller} = require('egg')
 
+function unavailable(ctx, error) {
+  ctx.status = 503
+  ctx.body = {error, coverage: 'UNVERIFIED_INCOMPLETE'}
+}
+
 class ContractController extends Controller {
   async summary() {
     const {ctx} = this
@@ -11,7 +16,16 @@ class ContractController extends Controller {
     // and isn't renamed here. Only the public API surface (this response)
     // presents it as WRC-20/WRC-721.
     const publicType = {wrc20: 'wrc20', wrc721: 'wrc721'}[summary.type] || summary.type
+    // Journal deployments attach the checkpoint token evidence for the contract.
+    const privateMode = process.env.DWE_PRIVATE_DEPLOYMENT === '1'
+    const evidence = privateMode ? await require('../lib/contract-token-status').read(ctx.model, summary.addressHex.toString('hex'), ctx.state.transaction, true) : null
     ctx.body = {
+      ...(privateMode ? {
+        tokenCheckpoint: evidence.checkpoint ?? null,
+        tokenCoverage: 'UNVERIFIED_INCOMPLETE',
+        tokenStatus: evidence.status,
+        historicalTokenSnapshot: evidence.historicalTokenSnapshot ?? null
+      } : {}),
       address: summary.addressHex.toString('hex'),
       addressHex: summary.addressHex.toString('hex'),
       vm: summary.vm,
@@ -193,6 +207,9 @@ class ContractController extends Controller {
   }
 
   async wrc20BalanceHistory() {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+      return unavailable(this.ctx, 'COMPLETE_TOKEN_PROJECTION_UNAVAILABLE')
+    }
     let {ctx} = this
     let tokenAddress = null
     if (ctx.state.token) {

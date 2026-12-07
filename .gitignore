@@ -75,3 +75,14 @@ typings/
 /run
 config/config.local.js
 config/config.prod.js
+
+# Local credentials and runtime data
+.env.*
+!.env.example
+!.env.sample
+*.key
+*.pem
+*.p12
+wallet.dat
+blk[0-9]*.dat
+*.sql.gz

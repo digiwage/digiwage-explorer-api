@@ -1,10 +1,12 @@
-const ratelimit = require('koa-ratelimit')
-
-module.exports = (options, app) => ratelimit({
-  ...options,
-  id: ctx => `${app.name}-${ctx.get('cf-conecting-ip') || ctx.get('x-forwarded-for') || ctx.ip}`,
-  whitelist: options.whitelist && (
-    ctx => options.whitelist.includes(ctx.get('cf-connecting-ip') || ctx.get('x-forwarded-for') || ctx.ip)
-      || options.whitelist.includes(ctx.get('application-id'))
-  )
-})
+module.exports = () => {
+  let active = 0
+  return async function concurrencyLimit(ctx, next) {
+    ctx.assert(active < 16, 503, 'Explorer API busy')
+    ++active
+    try {
+      await next()
+    } finally {
+      --active
+    }
+  }
+}

@@ -1,5 +1,10 @@
 const {Controller} = require('egg')
 
+function unavailable(ctx, error) {
+  ctx.status = 503
+  ctx.body = {error, coverage: 'UNVERIFIED_INCOMPLETE'}
+}
+
 class AddressController extends Controller {
   async summary() {
     let {ctx} = this
@@ -123,6 +128,18 @@ class AddressController extends Controller {
   }
 
   async wrc20TokenBalance() {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+      const {ctx}=this
+      const {Address}=ctx.app.chainlib.lib
+      const raw=ctx.state.address.rawAddresses
+      if (!(raw.length===1&&raw[0].type===Address.PAY_TO_PUBLIC_KEY_HASH)) return unavailable(ctx,'TOKEN_SAMPLE_UNAVAILABLE')
+      const token=await ctx.service.tokenCheckpoint.forContract(ctx.state.token.contractAddress.toString('hex'))
+      if (token===undefined) return unavailable(ctx,'TOKEN_CHECKPOINT_UNAVAILABLE')
+      const sample=token?.balances.find(b=>b.account===raw[0].data.toString('hex'))
+      if (!sample) return unavailable(ctx,'TOKEN_SAMPLE_UNAVAILABLE')
+      ctx.body={name:token.name,symbol:token.symbol,decimals:token.decimals,balance:sample.balance,height:token.height,blockHash:token.blockHash,coverage:token.coverage,unconfirmed:null}
+      return
+    }
     let {ctx} = this
     let {address, token} = ctx.state
     if (token.type !== 'wrc20') {
@@ -209,6 +226,9 @@ class AddressController extends Controller {
   }
 
   async wrc20TokenTransactions() {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+      return unavailable(this.ctx, 'COMPLETE_TOKEN_PROJECTION_UNAVAILABLE')
+    }
     let {ctx} = this
     let {address, token} = ctx.state
     let {totalCount, transactions} = await ctx.service.address.getAddressWRC20TokenTransactions(address.rawAddresses, token)
@@ -232,6 +252,9 @@ class AddressController extends Controller {
   }
 
   async wrc20TokenMempoolTransactions() {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+      return unavailable(this.ctx, 'COMPLETE_TOKEN_PROJECTION_UNAVAILABLE')
+    }
     let {ctx} = this
     let {address, token} = ctx.state
     let transactions = await ctx.service.address.getAddressWRC20TokenMempoolTransactions(address.rawAddresses, token)
@@ -281,6 +304,9 @@ class AddressController extends Controller {
   }
 
   async wrc20BalanceHistory() {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+      return unavailable(this.ctx, 'COMPLETE_TOKEN_PROJECTION_UNAVAILABLE')
+    }
     const {Address} = this.app.chainlib.lib
     let {ctx} = this
     let tokenAddress = null

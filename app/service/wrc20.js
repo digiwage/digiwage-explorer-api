@@ -633,6 +633,8 @@ class WRC20Service extends Service {
   }
 
   async updateWRC20Statistics() {
+    // Journal deployments only hold bounded checkpoint samples: no holder totals.
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') return
     const TransferABI = this.app.chainlib.lib.Solidity.wrc20ABIs.find(abi => abi.name === 'Transfer')
     const db = this.ctx.model
     const {Wrc20: WRC20, Wrc20Statistics: WRC20Statistics} = db
@@ -693,6 +695,7 @@ class WRC20Service extends Service {
       await transaction.rollback()
     }
   }
+
 }
 
 module.exports = WRC20Service

@@ -9,6 +9,7 @@ class UpdatePriceSubscription extends Subscription {
   }
 
   async subscribe() {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') return
     let price = await this.ctx.service.misc.getPrices()
     await this.app.redis.hset(this.app.name, 'wage-price', JSON.stringify(price))
     this.app.io.of('/').to('coin')

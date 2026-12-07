@@ -59,6 +59,18 @@ class ContractService extends Service {
   }
 
   async getContractSummary(contractAddress, addressIds) {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+      const {ctx} = this
+      const row = await ctx.model.Contract.findOne({where:{address:contractAddress},attributes:['vm','bytecodeSha256sum'],transaction:ctx.state.transaction})
+      ctx.assert(row,404)
+      const [{totalReceived,totalSent},unconfirmed,transactionCount,bytecode] = await Promise.all([
+        ctx.service.balance.getTotalBalanceChanges(addressIds),ctx.service.balance.getUnconfirmedBalance(addressIds),
+        this.getContractTransactionCount(contractAddress,addressIds),this.getContractBytecode(row.bytecodeSha256sum)
+      ])
+      return {address:contractAddress.toString('hex'),addressHex:contractAddress,vm:row.vm,type:null,bytecode,
+        balance:totalReceived-totalSent,totalReceived,totalSent,unconfirmed,transactionCount,wrc20Balances:[],wrc721Balances:[]}
+    }
+
     const {Contract, Wrc20: WRC20, Wrc20Statistics: WRC20Statistics, Wrc721: WRC721} = this.ctx.model
     const {balance: balanceService, wrc20: wrc20Service, wrc721: wrc721Service} = this.ctx.service
     let contract = await Contract.findOne({
@@ -493,6 +505,7 @@ class ContractService extends Service {
   }
 
   async callContract(contract, data, sender) {
+    this.ctx.assert(process.env.DWE_PRIVATE_DEPLOYMENT !== '1', 503, 'Authenticated read-only execution unavailable')
     let client = new this.app.chainlib.rpc(this.app.config.indexer.rpc)
     return await client.callcontract(
       contract.toString('hex'),

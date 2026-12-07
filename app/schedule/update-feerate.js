@@ -9,6 +9,7 @@ class UpdateFeerateSubscription extends Subscription {
   }
 
   async subscribe() {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') return
     let feeRate = await this.ctx.service.info.getFeeRates()
     if (feeRate) {
       await this.app.redis.hset(this.app.name, 'feerate', JSON.stringify(feeRate))

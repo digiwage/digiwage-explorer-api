@@ -1,8 +1,15 @@
 const {Controller} = require('egg')
 
+function unavailable(ctx, error) {
+  ctx.status = 503
+  ctx.body = {error, coverage: 'UNVERIFIED_INCOMPLETE'}
+}
+
 class WRC721Controller extends Controller {
   async list() {
     const {ctx} = this
+    // Journal deployments serve the canonical token event ledger instead.
+    if (process.env.DWE_TOKEN_EVENT_LEDGER === '1') return this.events(null)
     let {totalCount, tokens} = await ctx.service.wrc721.listWRC721Tokens()
     ctx.body = {
       totalCount,
@@ -63,6 +70,25 @@ class WRC721Controller extends Controller {
     let tokenId = ctx.service.token.parseTokenId(ctx.params.tokenId)
     ctx.assert(tokenId, 400)
     ctx.body = await ctx.service.token.getWRC721Token(ctx.state.token.contractAddress, tokenId)
+  }
+
+  async transactions() {
+    return this.events(this.ctx.state.token.contractAddress)
+  }
+
+  async owner() {
+    const {ctx} = this
+    const id = ctx.params.tokenId
+    ctx.assert(/^(0|[1-9][0-9]{0,77})$/.test(id) && BigInt(id) < (1n << 256n), 400)
+    const result = await ctx.service.tokenEventLedger.owner(ctx.state.token.contractAddress, id)
+    if (!result) return unavailable(ctx, 'WRC721_OWNER_UNAVAILABLE')
+    ctx.body = result
+  }
+
+  async events(contract) {
+    const result = await this.ctx.service.tokenEventLedger.read(contract)
+    if (!result) return unavailable(this.ctx, 'WRC721_PROJECTION_UNAVAILABLE')
+    this.ctx.body = result
   }
 }
 
