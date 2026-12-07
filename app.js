@@ -14,10 +14,10 @@ module.exports = app => {
     await ctx.service.balance.updateRichList()
   })
 
-  app.messenger.on('update-qrc20-statistics', async () => {
+  app.messenger.on('update-wrc20-statistics', async () => {
     if (app.config.disableTableUpdates) return
     let ctx = app.createAnonymousContext()
-    await ctx.service.drc20.updateQRC20Statistics()
+    await ctx.service.wrc20.updateWRC20Statistics()
   })
 
   // Series served from the indexer's statistics_daily (when present) are not

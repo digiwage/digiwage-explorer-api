@@ -1,7 +1,7 @@
 module.exports = app => {
   const {CHAR, BLOB} = app.Sequelize
 
-  let QRC721 = app.model.define('qrc721', {
+  let WRC721 = app.model.define('wrc721', {
     contractAddress: {
       type: CHAR(20).BINARY,
       primaryKey: true
@@ -39,13 +39,13 @@ module.exports = app => {
     }
   }, {freezeTableName: true, underscored: true, timestamps: false})
 
-  QRC721.associate = () => {
+  WRC721.associate = () => {
     const {EvmReceiptLog: EVMReceiptLog, Contract} = app.model
-    EVMReceiptLog.belongsTo(QRC721, {as: 'qrc721', foreignKey: 'address', sourceKey: 'contractAddress'})
-    QRC721.hasOne(EVMReceiptLog, {as: 'logs', foreignKey: 'address', sourceKey: 'contractAddress'})
-    Contract.hasOne(QRC721, {as: 'qrc721', foreignKey: 'contractAddress'})
-    QRC721.belongsTo(Contract, {as: 'contract', foreignKey: 'contractAddress'})
+    EVMReceiptLog.belongsTo(WRC721, {as: 'wrc721', foreignKey: 'address', sourceKey: 'contractAddress'})
+    WRC721.hasOne(EVMReceiptLog, {as: 'logs', foreignKey: 'address', sourceKey: 'contractAddress'})
+    Contract.hasOne(WRC721, {as: 'wrc721', foreignKey: 'contractAddress'})
+    WRC721.belongsTo(Contract, {as: 'contract', foreignKey: 'contractAddress'})
   }
 
-  return QRC721
+  return WRC721
 }

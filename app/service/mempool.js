@@ -11,7 +11,7 @@ class MempoolService extends Service {
     const db = this.ctx.model
     const {sql} = this.ctx.helper
     try {
-      let client = new this.app.qtuminfo.rpc(this.app.config.qtuminfo.rpc)
+      let client = new this.app.chainlib.rpc(this.app.config.indexer.rpc)
       let entries = await client.rpc({method: 'getrawmempool', params: [true], id: Date.now() % 100000})
       let list = Object.entries(entries || {}).map(([id, entry]) => ({id, firstSeen: Number(entry.time) || null}))
       list.sort((x, y) => y.firstSeen - x.firstSeen || (x.id < y.id ? -1 : 1))
@@ -55,7 +55,7 @@ class MempoolService extends Service {
   }
 
   summarize(transaction, firstSeen) {
-    const {OutputScript} = this.app.qtuminfo.lib
+    const {OutputScript} = this.app.chainlib.lib
     let from = [...new Set(transaction.inputs.map(input => input.address).filter(Boolean))]
     let to = transaction.outputs
       .filter(output => output.address)

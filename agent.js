@@ -4,7 +4,7 @@ module.exports = function(agent) {
   let tip = null
 
   agent.messenger.on('egg-ready', () => {
-    let io = SocketClient(`http://127.0.0.1:${agent.config.qtuminfo.port}`)
+    let io = SocketClient(`http://127.0.0.1:${agent.config.indexer.port}`)
     io.on('tip', newTip => {
       tip = newTip
       agent.messenger.sendToApp('block-tip', tip)
@@ -33,7 +33,7 @@ module.exports = function(agent) {
   function updateStatistics() {
     if (tip && Buffer.compare(lastTipHash, tip.hash) !== 0) {
       agent.messenger.sendRandom('update-richlist')
-      agent.messenger.sendRandom('update-qrc20-statistics')
+      agent.messenger.sendRandom('update-wrc20-statistics')
       agent.messenger.sendRandom('update-daily-transactions')
       agent.messenger.sendRandom('update-block-interval')
       agent.messenger.sendRandom('update-address-growth')

@@ -71,12 +71,12 @@ class TokenService extends Service {
     }
   }
 
-  async getQRC20Summary(contractAddress) {
-    const {Drc20: QRC20, Drc20Statistics: QRC20Statistics} = this.ctx.model
+  async getWRC20Summary(contractAddress) {
+    const {Wrc20: WRC20, Wrc20Statistics: WRC20Statistics} = this.ctx.model
     let transaction = this.ctx.state.transaction
     let [token, statistics, info] = await Promise.all([
-      QRC20.findOne({where: {contractAddress}, transaction}),
-      QRC20Statistics.findOne({where: {contractAddress}, transaction}),
+      WRC20.findOne({where: {contractAddress}, transaction}),
+      WRC20Statistics.findOne({where: {contractAddress}, transaction}),
       this.getContractInfo(contractAddress)
     ])
     if (!token) {
@@ -85,7 +85,7 @@ class TokenService extends Service {
     return {
       address: contractAddress.toString('hex'),
       addressHex: contractAddress.toString('hex'),
-      type: 'drc20',
+      type: 'wrc20',
       name: token.name,
       symbol: token.symbol,
       decimals: token.decimals,
@@ -97,18 +97,18 @@ class TokenService extends Service {
     }
   }
 
-  async getQRC721Summary(contractAddress) {
+  async getWRC721Summary(contractAddress) {
     const db = this.ctx.model
-    const {Drc721: QRC721} = db
+    const {Wrc721: WRC721} = db
     const {sql} = this.ctx.helper
     let transaction = this.ctx.state.transaction
     let [token, [counts], transfers, info] = await Promise.all([
-      QRC721.findOne({where: {contractAddress}, transaction}),
+      WRC721.findOne({where: {contractAddress}, transaction}),
       db.query(sql`
-        SELECT COUNT(*) AS tokens, COUNT(DISTINCT holder) AS holders FROM qrc721_token
+        SELECT COUNT(*) AS tokens, COUNT(DISTINCT holder) AS holders FROM wrc721_token
         WHERE contract_address = ${contractAddress} AND holder != ${Buffer.alloc(20)}
       `, {type: db.QueryTypes.SELECT, transaction}),
-      this.getCachedCount(`drc721-transfers:${contractAddress.toString('hex')}`, async () => {
+      this.getCachedCount(`wrc721-transfers:${contractAddress.toString('hex')}`, async () => {
         let [{count}] = await db.query(sql`
           SELECT COUNT(*) AS count FROM evm_receipt_log
           WHERE address = ${contractAddress} AND topic1 = ${TRANSFER_TOPIC} AND topic4 IS NOT NULL
@@ -123,7 +123,7 @@ class TokenService extends Service {
     return {
       address: contractAddress.toString('hex'),
       addressHex: contractAddress.toString('hex'),
-      type: 'drc721',
+      type: 'wrc721',
       name: token.name,
       symbol: token.symbol,
       totalSupply: token.totalSupply.toString(),
@@ -135,18 +135,18 @@ class TokenService extends Service {
     }
   }
 
-  async getQRC721Holders(contractAddress) {
+  async getWRC721Holders(contractAddress) {
     const db = this.ctx.model
     const {sql} = this.ctx.helper
     let {limit, offset} = this.ctx.state.pagination
     let transaction = this.ctx.state.transaction
     let [[{totalCount, tokens}], list] = await Promise.all([
       db.query(sql`
-        SELECT COUNT(DISTINCT holder) AS totalCount, COUNT(*) AS tokens FROM qrc721_token
+        SELECT COUNT(DISTINCT holder) AS totalCount, COUNT(*) AS tokens FROM wrc721_token
         WHERE contract_address = ${contractAddress} AND holder != ${Buffer.alloc(20)}
       `, {type: db.QueryTypes.SELECT, transaction}),
       db.query(sql`
-        SELECT holder, COUNT(*) AS count FROM qrc721_token
+        SELECT holder, COUNT(*) AS count FROM wrc721_token
         WHERE contract_address = ${contractAddress} AND holder != ${Buffer.alloc(20)}
         GROUP BY holder
         ORDER BY count DESC, holder ASC
@@ -164,15 +164,15 @@ class TokenService extends Service {
     }
   }
 
-  async getQRC721Inventory(contractAddress) {
-    const {Drc721Token: QRC721Token} = this.ctx.model
+  async getWRC721Inventory(contractAddress) {
+    const {Wrc721Token: WRC721Token} = this.ctx.model
     const {ne: $ne} = this.app.Sequelize.Op
     let {limit, offset} = this.ctx.state.pagination
     let transaction = this.ctx.state.transaction
     let where = {contractAddress, holder: {[$ne]: Buffer.alloc(20)}}
     let [totalCount, list] = await Promise.all([
-      QRC721Token.count({where, transaction}),
-      QRC721Token.findAll({
+      WRC721Token.count({where, transaction}),
+      WRC721Token.findAll({
         where,
         attributes: ['tokenId', 'holder'],
         order: [['tokenId', 'ASC']],
@@ -193,9 +193,9 @@ class TokenService extends Service {
 
   // WRC721 Transfer events, newest first. contractAddress null: every
   // WRC721 contract. tokenId: optional 32-byte Buffer.
-  async getQRC721Transfers(contractAddress, {tokenId = null, blockFilter = false} = {}) {
+  async getWRC721Transfers(contractAddress, {tokenId = null, blockFilter = false} = {}) {
     if (this.ctx.state.pagination.reversed !== false) {
-      let indexed = await this.getIndexedTransfers({standard: 'drc721', contractAddress, tokenId, blockFilter})
+      let indexed = await this.getIndexedTransfers({standard: 'wrc721', contractAddress, tokenId, blockFilter})
       if (indexed) {
         return indexed
       }
@@ -209,7 +209,7 @@ class TokenService extends Service {
     if (contractAddress) {
       conditions.push(sql`log.address = ${contractAddress}`)
     } else {
-      conditions.push('log.address IN (SELECT contract_address FROM qrc721)')
+      conditions.push('log.address IN (SELECT contract_address FROM wrc721)')
     }
     if (tokenId) {
       conditions.push(sql`log.topic4 = ${tokenId}`)
@@ -218,7 +218,7 @@ class TokenService extends Service {
       conditions.push(this.ctx.service.block.getRawBlockFilter('log.block_height').raw)
     }
     let filter = conditions.join(' AND ')
-    let countKey = `drc721-transfers:${contractAddress ? contractAddress.toString('hex') : 'all'}:${tokenId ? tokenId.toString('hex') : ''}:${filter.length}`
+    let countKey = `wrc721-transfers:${contractAddress ? contractAddress.toString('hex') : 'all'}:${tokenId ? tokenId.toString('hex') : ''}:${filter.length}`
     let countQuery = async () => {
       let [{count}] = await db.query(`SELECT COUNT(*) AS count FROM evm_receipt_log log WHERE ${filter}`, {
         type: db.QueryTypes.SELECT, transaction
@@ -233,7 +233,7 @@ class TokenService extends Service {
           header.hash AS blockHash, header.timestamp AS timestamp,
           list.log_index AS logIndex, list.address AS contractAddress,
           list.topic2 AS topic2, list.topic3 AS topic3, list.topic4 AS topic4,
-          qrc721.name AS name, qrc721.symbol AS symbol
+          wrc721.name AS name, wrc721.symbol AS symbol
         FROM (
           SELECT _id, receipt_id, log_index, address, topic2, topic3, topic4 FROM evm_receipt_log log
           WHERE ${{raw: filter}}
@@ -242,7 +242,7 @@ class TokenService extends Service {
         INNER JOIN evm_receipt receipt ON receipt._id = list.receipt_id
         INNER JOIN transaction tx ON tx._id = receipt.transaction_id
         LEFT JOIN header ON header.height = receipt.block_height
-        LEFT JOIN qrc721 ON qrc721.contract_address = list.address
+        LEFT JOIN wrc721 ON wrc721.contract_address = list.address
         ORDER BY list._id ${{raw: order}}
       `, {type: db.QueryTypes.SELECT, transaction})
     ])
@@ -273,7 +273,7 @@ class TokenService extends Service {
   // ---- Decoded transfers (indexer table token_transfer) ----
 
   // Token transfers newest first, from the indexer's decoded Transfer events.
-  // standard: 'drc20' | 'drc721'; contractAddress: one token; tokenId: one
+  // standard: 'wrc20' | 'wrc721'; contractAddress: one token; tokenId: one
   // NFT; parties: 20-byte addresses whose incoming and outgoing transfers are
   // listed (each row gets a direction). Returns null without token_transfer.
   async getIndexedTransfers({standard, contractAddress = null, tokenId = null, parties = null, blockFilter = false}) {
@@ -358,12 +358,12 @@ class TokenService extends Service {
         t.batch_index AS batchIndex, t.block_height AS blockHeight, header.hash AS blockHash, header.timestamp AS timestamp,
         t.contract_address AS contractAddress, t.standard AS standard, t.from_address AS fromAddress, t.to_address AS toAddress,
         t.token_id AS tokenId, t.value AS value,
-        COALESCE(qrc20.name, qrc721.name) AS name, COALESCE(qrc20.symbol, qrc721.symbol) AS symbol, qrc20.decimals AS decimals
+        COALESCE(wrc20.name, wrc721.name) AS name, COALESCE(wrc20.symbol, wrc721.symbol) AS symbol, wrc20.decimals AS decimals
       FROM token_transfer t
       INNER JOIN transaction tx ON tx._id = t.transaction_id
       LEFT JOIN header ON header.height = t.block_height
-      LEFT JOIN qrc20 ON qrc20.contract_address = t.contract_address
-      LEFT JOIN qrc721 ON qrc721.contract_address = t.contract_address
+      LEFT JOIN wrc20 ON wrc20.contract_address = t.contract_address
+      LEFT JOIN wrc721 ON wrc721.contract_address = t.contract_address
       WHERE t._id IN ${ids}
     `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
     let byId = new Map(rows.map(row => [String(row._id), row]))
@@ -386,7 +386,7 @@ class TokenService extends Service {
         transactionId: item.transactionId.toString('hex'),
         outputIndex: item.outputIndex,
         logIndex: item.logIndex,
-        ...item.standard === 'drc1155' ? {batchIndex: item.batchIndex} : {},
+        ...item.standard === 'wrc1155' ? {batchIndex: item.batchIndex} : {},
         blockHeight: item.blockHeight === 0xffffffff ? null : item.blockHeight,
         blockHash: item.blockHash ? item.blockHash.toString('hex') : null,
         timestamp: item.timestamp,
@@ -394,11 +394,11 @@ class TokenService extends Service {
           address: item.contractAddress.toString('hex'),
           name: item.name ? item.name.toString() : null,
           symbol: item.symbol ? item.symbol.toString() : null,
-          ...item.standard === 'drc20' ? {decimals: item.decimals == null ? null : item.decimals} : {}
+          ...item.standard === 'wrc20' ? {decimals: item.decimals == null ? null : item.decimals} : {}
         },
         ...this.formatAddress('from', addresses[index * 2]),
         ...this.formatAddress('to', addresses[index * 2 + 1]),
-        ...item.standard === 'drc20'
+        ...item.standard === 'wrc20'
           ? {value: BigInt(`0x${item.value ? item.value.toString('hex') || '0' : '0'}`).toString()}
           : this.formatTokenId(item.tokenId || Buffer.alloc(32)),
         ...direction ? {direction} : {}
@@ -407,9 +407,9 @@ class TokenService extends Service {
   }
 
   // One NFT: owner, tokenURI (asked from the node) and latest transfers
-  async getQRC721Token(contractAddress, tokenId) {
-    const {Drc721Token: QRC721Token} = this.ctx.model
-    let row = await QRC721Token.findOne({
+  async getWRC721Token(contractAddress, tokenId) {
+    const {Wrc721Token: WRC721Token} = this.ctx.model
+    let row = await WRC721Token.findOne({
       where: {contractAddress, tokenId},
       attributes: ['holder'],
       transaction: this.ctx.state.transaction
@@ -417,7 +417,7 @@ class TokenService extends Service {
     let [owner] = row ? await this.ctx.service.contract.transformHexAddresses([row.holder]) : [null]
     let tokenURI = null
     try {
-      let iface = abiLib.createInterface(abiLib.standardABIs.drc721)
+      let iface = abiLib.createInterface(abiLib.standardABIs.wrc721)
       let data = Buffer.from(iface.encodeFunctionData('tokenURI', [`0x${tokenId.toString('hex')}`]).slice(2), 'hex')
       let result = await this.ctx.service.contract.callContract(contractAddress, data)
       let execution = result && result.executionResult
@@ -427,7 +427,7 @@ class TokenService extends Service {
       }
     } catch (err) {}
     this.ctx.state.pagination = {limit: 25, offset: 0, reversed: true}
-    let {totalCount, transactions} = await this.getQRC721Transfers(contractAddress, {tokenId})
+    let {totalCount, transactions} = await this.getWRC721Transfers(contractAddress, {tokenId})
     return {
       contract: contractAddress.toString('hex'),
       ...this.formatTokenId(tokenId),
@@ -441,7 +441,7 @@ class TokenService extends Service {
   }
 
   // NFTs owned by the given 20-byte addresses
-  async getAddressQRC721Tokens(hexAddresses) {
+  async getAddressWRC721Tokens(hexAddresses) {
     if (hexAddresses.length === 0) {
       return {totalCount: 0, tokens: []}
     }
@@ -451,18 +451,18 @@ class TokenService extends Service {
     let transaction = this.ctx.state.transaction
     let [[{totalCount}], list] = await Promise.all([
       db.query(sql`
-        SELECT COUNT(*) AS totalCount FROM qrc721_token WHERE holder IN ${hexAddresses}
+        SELECT COUNT(*) AS totalCount FROM wrc721_token WHERE holder IN ${hexAddresses}
       `, {type: db.QueryTypes.SELECT, transaction}),
       db.query(sql`
         SELECT list.contract_address AS contractAddress, list.token_id AS tokenId,
-          qrc721.name AS name, qrc721.symbol AS symbol
+          wrc721.name AS name, wrc721.symbol AS symbol
         FROM (
-          SELECT contract_address, token_id FROM qrc721_token
+          SELECT contract_address, token_id FROM wrc721_token
           WHERE holder IN ${hexAddresses}
           ORDER BY contract_address ASC, token_id ASC
           LIMIT ${offset}, ${limit}
         ) list
-        LEFT JOIN qrc721 ON qrc721.contract_address = list.contract_address
+        LEFT JOIN wrc721 ON wrc721.contract_address = list.contract_address
         ORDER BY list.contract_address ASC, list.token_id ASC
       `, {type: db.QueryTypes.SELECT, transaction})
     ])

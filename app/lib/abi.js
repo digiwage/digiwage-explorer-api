@@ -115,8 +115,8 @@ function toJSON(fragments) {
 }
 
 const standardABIs = {
-  drc20: toJSON(WRC20_FRAGMENTS),
-  drc721: toJSON(WRC721_FRAGMENTS)
+  wrc20: toJSON(WRC20_FRAGMENTS),
+  wrc721: toJSON(WRC721_FRAGMENTS)
 }
 
 function describeInputs(inputs) {

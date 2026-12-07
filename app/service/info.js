@@ -20,7 +20,7 @@ class InfoService extends Service {
     // DigiWage chains keep the legacy reward schedule; the node tracks the
     // exact money supply.
     if (this.app.chain.wireFormat === 'digiwage') {
-      let client = new this.app.qtuminfo.rpc(this.app.config.qtuminfo.rpc)
+      let client = new this.app.chainlib.rpc(this.app.config.indexer.rpc)
       return (await client.getblockchaininfo()).moneysupply
     }
     let height = this.app.blockchainInfo.tip.height
@@ -71,13 +71,13 @@ class InfoService extends Service {
       .map(x => x.difficulty)
       .reduce((x, y) => x + y)
     // The DigiWage kernel checks hash < target * (value / 100): the same
-    // difficulty means 100x the stake weight of Qtum's target * value.
+    // difficulty means 100x the stake weight of the standard target * value.
     let kernelScale = this.app.chain.wireFormat === 'digiwage' ? 100 : 1
     return sum * 2 ** 32 * this.app.chain.stakeTimeStep * kernelScale / interval
   }
 
   async getFeeRates() {
-    let client = new this.app.qtuminfo.rpc(this.app.config.qtuminfo.rpc)
+    let client = new this.app.chainlib.rpc(this.app.config.indexer.rpc)
     let results = await Promise.all([2, 4, 6, 10, 12, 24].map(blocks => client.estimatesmartfee(blocks)))
     return [
       {blocks: 2, feeRate: results[0].feerate || 0.004},
@@ -90,7 +90,7 @@ class InfoService extends Service {
   }
 
   async getDGPInfo() {
-    let client = new this.app.qtuminfo.rpc(this.app.config.qtuminfo.rpc)
+    let client = new this.app.chainlib.rpc(this.app.config.indexer.rpc)
     let info = await client.getdgpinfo()
     return {
       maxBlockSize: info.maxblocksize,

@@ -5,7 +5,7 @@ class DecodeService extends Service {
   // ABI and display name of every given contract (Buffers), keyed by hex
   // address: verified source first, else the standard token interface.
   async getInterfaces(addresses) {
-    const {Contract, VerifiedContract, Drc20: QRC20, Drc721: QRC721} = this.ctx.model
+    const {Contract, VerifiedContract, Wrc20: WRC20, Wrc721: WRC721} = this.ctx.model
     const {in: $in} = this.app.Sequelize.Op
     let result = new Map()
     let unique = [...new Set(addresses.map(address => address.toString('hex')))].map(hex => Buffer.from(hex, 'hex'))
@@ -13,14 +13,14 @@ class DecodeService extends Service {
       return result
     }
     let transaction = this.ctx.state.transaction
-    let [contracts, verified, qrc20, qrc721] = await Promise.all([
+    let [contracts, verified, wrc20, wrc721] = await Promise.all([
       Contract.findAll({where: {address: {[$in]: unique}}, attributes: ['address', 'type'], transaction}),
       VerifiedContract.findAll({where: {contractAddress: {[$in]: unique}}, attributes: ['contractAddress', 'name', 'abi']}),
-      QRC20.findAll({where: {contractAddress: {[$in]: unique}}, attributes: ['contractAddress', 'name', 'symbol', 'decimals'], transaction}),
-      QRC721.findAll({where: {contractAddress: {[$in]: unique}}, attributes: ['contractAddress', 'name', 'symbol'], transaction})
+      WRC20.findAll({where: {contractAddress: {[$in]: unique}}, attributes: ['contractAddress', 'name', 'symbol', 'decimals'], transaction}),
+      WRC721.findAll({where: {contractAddress: {[$in]: unique}}, attributes: ['contractAddress', 'name', 'symbol'], transaction})
     ])
     for (let contract of contracts) {
-      let type = {qrc20: 'drc20', qrc721: 'drc721'}[contract.type] || contract.type || null
+      let type = {wrc20: 'wrc20', wrc721: 'wrc721'}[contract.type] || contract.type || null
       result.set(contract.address.toString('hex'), {
         type,
         name: null,
@@ -29,11 +29,11 @@ class DecodeService extends Service {
         interface: abiLib.standardABIs[type] ? abiLib.createInterface(abiLib.standardABIs[type]) : null
       })
     }
-    for (let token of qrc20) {
+    for (let token of wrc20) {
       let item = result.get(token.contractAddress.toString('hex'))
       if (item) item.token = {name: token.name, symbol: token.symbol, decimals: token.decimals}
     }
-    for (let token of qrc721) {
+    for (let token of wrc721) {
       let item = result.get(token.contractAddress.toString('hex'))
       if (item) item.token = {name: token.name, symbol: token.symbol}
     }
@@ -74,7 +74,7 @@ class DecodeService extends Service {
 
   // transaction: result of service.transaction.getTransaction()
   async decodeTransaction(transaction) {
-    const {OutputScript} = this.app.qtuminfo.lib
+    const {OutputScript} = this.app.chainlib.lib
     const createTypes = [OutputScript.EVM_CONTRACT_CREATE, OutputScript.EVM_CONTRACT_CREATE_SENDER]
     const callTypes = [OutputScript.EVM_CONTRACT_CALL, OutputScript.EVM_CONTRACT_CALL_SENDER]
 

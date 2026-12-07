@@ -6,11 +6,11 @@
 
 
 ## WRC20 list
-List all drc20 tokens order by transfer transactions count.
+List all wrc20 tokens order by transfer transactions count.
 
 **Request URL**
 ```
-GET /drc20
+GET /wrc20
 ```
 
 **Request Parameter**
@@ -35,7 +35,7 @@ GET /drc20
 
 **Request**
 ```
-GET /drc20?limit=10&offset=0
+GET /wrc20?limit=10&offset=0
 ```
 
 **Response**
@@ -162,7 +162,7 @@ GET /drc20?limit=10&offset=0
 
 **Request URL**
 ```
-GET /drc20/:token/txs
+GET /wrc20/:token/txs
 ```
 
 **Request Parameter**
@@ -203,7 +203,7 @@ GET /drc20/:token/txs
 
 **Request**
 ```
-GET /drc20/f2033ede578e17fa6231047265010445bca8cf1c/txs?limit=5&offset=0
+GET /wrc20/f2033ede578e17fa6231047265010445bca8cf1c/txs?limit=5&offset=0
 ```
 
 **Response**

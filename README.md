@@ -39,9 +39,9 @@
   * [Pending transactions](doc/explorer.md#pending-transactions): `GET /txs/pending`
   * [Search](doc/explorer.md#search): `GET /search?q=`
   * [Statistics](doc/explorer.md#statistics): `GET /stats/summary`, `GET /stats/daily-*`
-  * [WRC20 and WRC721 tokens](doc/explorer.md#drc20-and-drc721-tokens): `GET /drc20/:token`, `GET /drc721/:token[/holders|/inventory|/transfers|/token/:tokenId]`, `GET /drc721/transfers`
-  * [Address additions and CSV export](doc/explorer.md#address-additions-and-csv-export): `GET /address/:address/drc721-tokens`, `GET /address/:address/export/:kind`
-  * [Indexer extras](doc/explorer.md#indexer-extras): `GET /tx/:id/internal`, `GET /address/:address/internal-txs`, `GET /contract/:contract/internal-txs`, `GET /txs/internal`, `GET /address/:address/drc20-transfers`, `GET /address/:address/drc721-transfers`, `GET /contract/:contract/drc20-transfers`, `GET /contract/:contract/drc721-transfers`, `GET /drc20/:token/transfers`, `GET /blocks/forked`; block economics and contract creator fields
+  * [WRC20 and WRC721 tokens](doc/explorer.md#wrc20-and-wrc721-tokens): `GET /wrc20/:token`, `GET /wrc721/:token[/holders|/inventory|/transfers|/token/:tokenId]`, `GET /wrc721/transfers`
+  * [Address additions and CSV export](doc/explorer.md#address-additions-and-csv-export): `GET /address/:address/wrc721-tokens`, `GET /address/:address/export/:kind`
+  * [Indexer extras](doc/explorer.md#indexer-extras): `GET /tx/:id/internal`, `GET /address/:address/internal-txs`, `GET /contract/:contract/internal-txs`, `GET /txs/internal`, `GET /address/:address/wrc20-transfers`, `GET /address/:address/wrc721-transfers`, `GET /contract/:contract/wrc20-transfers`, `GET /contract/:contract/wrc721-transfers`, `GET /wrc20/:token/transfers`, `GET /blocks/forked`; block economics and contract creator fields
   * [Configuration](doc/explorer.md#configuration)
 
 

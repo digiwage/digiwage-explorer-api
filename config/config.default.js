@@ -8,7 +8,7 @@ const redisConfig = {
   db: 0
 }
 
-exports.keys = 'qtuminfo-api'
+exports.keys = 'digiwage-explorer-api'
 
 exports.security = {
   csrf: {enable: false}
@@ -37,7 +37,7 @@ exports.io = {
   redis: {
     ...redisConfig,
     password: undefined,
-    key: 'qtuminfo-api-socket.io'
+    key: 'digiwage-explorer-api-socket.io'
   },
   namespace: {
     '/': {connectionMiddleware: ['connection']}
@@ -46,19 +46,19 @@ exports.io = {
 
 exports.sequelize = {
   dialect: 'mysql',
-  database: 'qtum_mainnet',
+  database: 'digiwage_mainnet',
   host: 'localhost',
   port: 3306,
-  username: 'qtum',
+  username: 'digiwage',
   password: ''
 }
 
-exports.qtum = {
+exports.blockchain = {
   chain: 'mainnet'
 }
 
-exports.qtuminfo = {
-  path: path.resolve('..', 'qtuminfo'),
+exports.indexer = {
+  path: path.resolve('..', 'digiwage-explorer-indexer'),
   port: 3001,
   rpc: {
     protocol: 'http',
@@ -77,7 +77,7 @@ exports.bodyParser = {
   formLimit: '3mb'
 }
 
-// Skip the periodic rewrites of rich_list / qrc20_statistics (for a second,
+// Skip the periodic rewrites of rich_list / wrc20_statistics (for a second,
 // read-only instance sharing a database with the instance that maintains them)
 exports.disableTableUpdates = false
 

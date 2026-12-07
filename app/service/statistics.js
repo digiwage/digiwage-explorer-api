@@ -188,8 +188,8 @@ class StatisticsService extends Service {
           FLOOR(header.timestamp / ${DAY}) AS day,
           COUNT(DISTINCT IF(address.type < ${Address.parseType('contract')}, address._id, NULL)) AS addresses,
           COUNT(DISTINCT IF(address.type >= ${Address.parseType('contract')}, address.data, NULL)) AS contracts,
-          COUNT(DISTINCT IF(contract.type = 'qrc20', contract.address, NULL)) AS drc20,
-          COUNT(DISTINCT IF(contract.type = 'qrc721', contract.address, NULL)) AS drc721
+          COUNT(DISTINCT IF(contract.type = 'wrc20', contract.address, NULL)) AS wrc20,
+          COUNT(DISTINCT IF(contract.type = 'wrc721', contract.address, NULL)) AS wrc721
         FROM address
         INNER JOIN header ON header.height = address.create_height
         LEFT JOIN contract ON address.type >= ${Address.parseType('contract')} AND contract.address = address.data
@@ -212,8 +212,8 @@ class StatisticsService extends Service {
       query(sql`
         SELECT
           FLOOR(header.timestamp / ${DAY}) AS day,
-          SUM(contract.type = 'qrc20' AND log.topic3 IS NOT NULL AND log.topic4 IS NULL) AS drc20,
-          SUM(contract.type = 'qrc721' AND log.topic4 IS NOT NULL) AS drc721
+          SUM(contract.type = 'wrc20' AND log.topic3 IS NOT NULL AND log.topic4 IS NULL) AS wrc20,
+          SUM(contract.type = 'wrc721' AND log.topic4 IS NOT NULL) AS wrc721
         FROM evm_receipt_log log
         INNER JOIN contract ON contract.address = log.address
         INNER JOIN header ON header.height = log.block_height
@@ -264,11 +264,11 @@ class StatisticsService extends Service {
         gasUsed: Number(receipt.gasUsed || 0),
         newAddresses: Number(creation.addresses || 0),
         newContracts: Number(creation.contracts || 0),
-        newDrc20: Number(creation.drc20 || 0),
-        newDrc721: Number(creation.drc721 || 0),
+        newWrc20: Number(creation.wrc20 || 0),
+        newWrc721: Number(creation.wrc721 || 0),
         activeAddresses: Number((activeMap.get(day) || {}).addresses || 0),
-        drc20Transfers: Number(transfer.drc20 || 0),
-        drc721Transfers: Number(transfer.drc721 || 0)
+        wrc20Transfers: Number(transfer.wrc20 || 0),
+        wrc721Transfers: Number(transfer.wrc721 || 0)
       })
     }
     return result
@@ -328,7 +328,7 @@ class StatisticsService extends Service {
       averageBlockTime: day.intervals ? day.intervalSum / day.intervals : 0,
       averageSize: day.blocks ? day.size / day.blocks : 0,
       feePayingTransactions: Math.max(day.transactions - day.blocks, 0),
-      tokenTransfers: (day.drc20Transfers || 0) + (day.drc721Transfers || 0)
+      tokenTransfers: (day.wrc20Transfers || 0) + (day.wrc721Transfers || 0)
     }))
     if (!indexed) {
       return normalized
@@ -361,14 +361,14 @@ class StatisticsService extends Service {
     const query = text => db.query(text, {type: db.QueryTypes.SELECT})
     let [transfers, contracts, receipts, headers] = await Promise.all([
       schema.has('token_transfer') ? query(sql`
-        SELECT d.timestamp AS timestamp, SUM(t.standard = 'drc20') AS drc20, SUM(t.standard = 'drc721') AS drc721
+        SELECT d.timestamp AS timestamp, SUM(t.standard = 'wrc20') AS wrc20, SUM(t.standard = 'wrc721') AS wrc721
         FROM statistics_daily d
         INNER JOIN token_transfer t ON t.block_height BETWEEN d.first_height AND d.last_height
         WHERE d.timestamp IN ${timestamps}
         GROUP BY d.timestamp
       `) : [],
       schema.has('contract', 'create_height') ? query(sql`
-        SELECT d.timestamp AS timestamp, SUM(c.type = 'qrc20') AS drc20, SUM(c.type = 'qrc721') AS drc721
+        SELECT d.timestamp AS timestamp, SUM(c.type = 'wrc20') AS wrc20, SUM(c.type = 'wrc721') AS wrc721
         FROM statistics_daily d
         INNER JOIN contract c ON c.create_height BETWEEN d.first_height AND d.last_height
         WHERE d.timestamp IN ${timestamps}
@@ -398,10 +398,10 @@ class StatisticsService extends Service {
       let contract = contractMap.get(timestamp) || {}
       let receipt = receiptMap.get(timestamp) || {}
       let value = {
-        drc20Transfers: Number(transfer.drc20 || 0),
-        drc721Transfers: Number(transfer.drc721 || 0),
-        newDrc20: Number(contract.drc20 || 0),
-        newDrc721: Number(contract.drc721 || 0),
+        wrc20Transfers: Number(transfer.wrc20 || 0),
+        wrc721Transfers: Number(transfer.wrc721 || 0),
+        newWrc20: Number(contract.wrc20 || 0),
+        newWrc721: Number(contract.wrc721 || 0),
         contractCalls: Number(receipt.calls || 0),
         failedContractCalls: Number(receipt.failed || 0),
         difficulty: Number((headerMap.get(timestamp) || {}).difficulty) || 0
@@ -519,11 +519,11 @@ class StatisticsService extends Service {
     const one = async text => (await db.query(text, {type: db.QueryTypes.SELECT}))[0]
     let tipHeader = await Header.findOne({where: {height: tip}, attributes: ['timestamp']})
     let sample = Math.min(tip, 100)
-    let [totals, contracts, drc20, drc721, verified, previous, lastDay, reward] = await Promise.all([
+    let [totals, contracts, wrc20, wrc721, verified, previous, lastDay, reward] = await Promise.all([
       this.getTotals(),
       one(sql`SELECT COUNT(*) AS count FROM contract`),
-      one(sql`SELECT COUNT(*) AS count FROM qrc20`),
-      one(sql`SELECT COUNT(*) AS count FROM qrc721`),
+      one(sql`SELECT COUNT(*) AS count FROM wrc20`),
+      one(sql`SELECT COUNT(*) AS count FROM wrc721`),
       one(sql`SELECT COUNT(*) AS count FROM verified_contract`),
       one(sql`SELECT timestamp FROM header WHERE height = ${tip - sample}`),
       one(sql`
@@ -539,8 +539,8 @@ class StatisticsService extends Service {
       contractTransactions: totals.contractTransactions,
       addresses: totals.addresses,
       contracts: Number(contracts.count),
-      drc20Tokens: Number(drc20.count),
-      drc721Tokens: Number(drc721.count),
+      wrc20Tokens: Number(wrc20.count),
+      wrc721Tokens: Number(wrc721.count),
       verifiedContracts: Number(verified.count),
       // seconds, over the last `averageBlockTimeBlocks` blocks
       averageBlockTime: sample > 0 ? (tipHeader.timestamp - previous.timestamp) / sample : null,

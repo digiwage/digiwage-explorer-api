@@ -89,20 +89,20 @@ class StatisticsController extends Controller {
         gasUsed: day.gasUsed
       }),
       'daily-new-contracts': day => ({
-        contracts: day.newContracts, drc20: day.newDrc20 == null ? null : day.newDrc20,
-        drc721: day.newDrc721 == null ? null : day.newDrc721
+        contracts: day.newContracts, wrc20: day.newWrc20 == null ? null : day.newWrc20,
+        wrc721: day.newWrc721 == null ? null : day.newWrc721
       }),
       'daily-active-addresses': day => ({
         activeAddresses: day.activeAddresses, newAddresses: day.newAddresses
       }),
       'daily-token-transfers': day => ({
-        drc20: day.drc20Transfers == null ? null : day.drc20Transfers,
-        drc721: day.drc721Transfers == null ? null : day.drc721Transfers,
+        wrc20: day.wrc20Transfers == null ? null : day.wrc20Transfers,
+        wrc721: day.wrc721Transfers == null ? null : day.wrc721Transfers,
         total: day.tokenTransfers
       }),
       'daily-new-tokens': day => ({
-        drc20: day.newDrc20 == null ? null : day.newDrc20,
-        drc721: day.newDrc721 == null ? null : day.newDrc721
+        wrc20: day.newWrc20 == null ? null : day.newWrc20,
+        wrc721: day.newWrc721 == null ? null : day.newWrc721
       }),
       'daily-staking-rewards': day => ({
         blocks: day.blocks, stakedBlocks: day.stakedBlocks, stakers: day.stakers,

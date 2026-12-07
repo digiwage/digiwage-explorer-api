@@ -6,40 +6,40 @@ class ContractController extends Controller {
     let summary = await ctx.service.contract.getContractSummary(
       ctx.state.contract.contractAddress, ctx.state.contract.addressIds
     )
-    // The indexer (a separate process/repo) writes 'qrc20'/'qrc721' verbatim
+    // The indexer (a separate process/repo) writes 'wrc20'/'wrc721' verbatim
     // into the contract.type column -- that's the real, already-indexed data
     // and isn't renamed here. Only the public API surface (this response)
     // presents it as WRC-20/WRC-721.
-    const publicType = {qrc20: 'drc20', qrc721: 'drc721'}[summary.type] || summary.type
+    const publicType = {wrc20: 'wrc20', wrc721: 'wrc721'}[summary.type] || summary.type
     ctx.body = {
       address: summary.addressHex.toString('hex'),
       addressHex: summary.addressHex.toString('hex'),
       vm: summary.vm,
       type: publicType,
       bytecode: summary.bytecode,
-      ...summary.type === 'qrc20' ? {
-        drc20: {
-          name: summary.qrc20.name,
-          symbol: summary.qrc20.symbol,
-          decimals: summary.qrc20.decimals,
-          totalSupply: summary.qrc20.totalSupply.toString(),
-          version: summary.qrc20.version,
-          holders: summary.qrc20.holders,
-          transactions: summary.qrc20.transactions
+      ...summary.type === 'wrc20' ? {
+        wrc20: {
+          name: summary.wrc20.name,
+          symbol: summary.wrc20.symbol,
+          decimals: summary.wrc20.decimals,
+          totalSupply: summary.wrc20.totalSupply.toString(),
+          version: summary.wrc20.version,
+          holders: summary.wrc20.holders,
+          transactions: summary.wrc20.transactions
         }
       } : {},
-      ...summary.type === 'qrc721' ? {
-        drc721: {
-          name: summary.qrc721.name,
-          symbol: summary.qrc721.symbol,
-          totalSupply: summary.qrc721.totalSupply.toString()
+      ...summary.type === 'wrc721' ? {
+        wrc721: {
+          name: summary.wrc721.name,
+          symbol: summary.wrc721.symbol,
+          totalSupply: summary.wrc721.totalSupply.toString()
         }
       } : {},
       balance: summary.balance.toString(),
       totalReceived: summary.totalReceived.toString(),
       totalSent: summary.totalSent.toString(),
       unconfirmed: summary.unconfirmed.toString(),
-      drc20Balances: summary.qrc20Balances.map(item => ({
+      wrc20Balances: summary.wrc20Balances.map(item => ({
         address: item.addressHex.toString('hex'),
         addressHex: item.addressHex.toString('hex'),
         name: item.name,
@@ -47,7 +47,7 @@ class ContractController extends Controller {
         decimals: item.decimals,
         balance: item.balance.toString()
       })),
-      drc721Balances: summary.qrc721Balances.map(item => ({
+      wrc721Balances: summary.wrc721Balances.map(item => ({
         address: item.addressHex.toString('hex'),
         addressHex: item.addressHex.toString('hex'),
         name: item.name,
@@ -192,11 +192,11 @@ class ContractController extends Controller {
     }
   }
 
-  async qrc20BalanceHistory() {
+  async wrc20BalanceHistory() {
     let {ctx} = this
     let tokenAddress = null
     if (ctx.state.token) {
-      if (ctx.state.token.type === 'qrc20') {
+      if (ctx.state.token.type === 'wrc20') {
         tokenAddress = ctx.state.token.contractAddress
       } else {
         ctx.body = {
@@ -206,7 +206,7 @@ class ContractController extends Controller {
         return
       }
     }
-    let {totalCount, transactions} = await ctx.service.drc20.getQRC20BalanceHistory([ctx.state.contract.contractAddress], tokenAddress)
+    let {totalCount, transactions} = await ctx.service.wrc20.getWRC20BalanceHistory([ctx.state.contract.contractAddress], tokenAddress)
     ctx.body = {
       totalCount,
       transactions: transactions.map(tx => ({
@@ -228,7 +228,7 @@ class ContractController extends Controller {
   }
 
   async callContract() {
-    const {Address} = this.app.qtuminfo.lib
+    const {Address} = this.app.chainlib.lib
     let {ctx} = this
     let {data, sender} = ctx.query
     ctx.assert(ctx.state.contract.vm === 'evm', 400)

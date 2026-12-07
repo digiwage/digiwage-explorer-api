@@ -11,7 +11,7 @@ return `totalCount`.
 * [Pending transactions](#pending-transactions)
 * [Search](#search)
 * [Statistics](#statistics)
-* [WRC20 and WRC721 tokens](#drc20-and-drc721-tokens)
+* [WRC20 and WRC721 tokens](#wrc20-and-wrc721-tokens)
 * [Address additions and CSV export](#address-additions-and-csv-export)
 * [Indexer extras](#indexer-extras): internal transactions, decoded token
   transfers, block economics, forked blocks, contract creators
@@ -99,7 +99,7 @@ Not verified: `{"address", "verified": false, "similar": {"address", "name"} | n
 
 ### `GET /contract/:contract/abi`
 
-`{"address", "source": "verified" | "drc20" | "drc721" | null, "name", "abi": [] | null}`:
+`{"address", "source": "verified" | "wrc20" | "wrc721" | null, "name", "abi": [] | null}`:
 the verified ABI, else the standard token ABI for detected tokens.
 
 ### `GET /contracts/verified`
@@ -126,16 +126,16 @@ standard WRC20/WRC721 ABI, else the built-in table of common methods/events.
   "id": "64hex", "blockHeight": 5686,
   "calls": [{
     "outputIndex": 0, "type": "call", "contractAddress": "40hex",
-    "contractName": null, "contractType": "drc721",
+    "contractName": null, "contractType": "wrc721",
     "token": {"name": "...", "symbol": "..."},
     "value": "0", "gasLimit": 250000, "gasPrice": 40,
     "input": "hex", "selector": "23b872dd",
-    "abiSource": "verified" | "drc20" | "drc721" | "builtin" | null,
+    "abiSource": "verified" | "wrc20" | "wrc721" | "builtin" | null,
     "method": {"name": "transferFrom", "signature": "transferFrom(address,address,uint256)",
                "params": [{"name": "from", "type": "address", "value": "40hex"}]},
     "receipt": {"sender": "address", "gasUsed": 31990, "excepted": "None", "exceptedMessage": ""},
     "logs": [{"logIndex": 0, "address": "40hex", "contractName", "contractType", "token",
-              "topics": ["64hex"], "data": "hex", "abiSource": "drc721",
+              "topics": ["64hex"], "data": "hex", "abiSource": "wrc721",
               "event": {"name": "Transfer", "signature": "...", "params": [{"name", "type", "indexed", "value"}]}}]
   }]
 }
@@ -189,8 +189,8 @@ Typed results for search suggestions (`limit` 1..25):
   {"type": "block", "height": 1000, "hash": "64hex", "timestamp": 1796262735},
   {"type": "transaction", "id": "64hex", "blockHeight": 12543},
   {"type": "address", "address": "tU31..."},
-  {"type": "contract", "address": "40hex", "contractType": "drc721", "name": "...", "symbol": "...", "verified": false},
-  {"type": "token", "tokenType": "drc20", "address": "40hex", "name": "...", "symbol": "BVV5", "decimals": 8, "holders": 1}
+  {"type": "contract", "address": "40hex", "contractType": "wrc721", "name": "...", "symbol": "...", "verified": false},
+  {"type": "token", "tokenType": "wrc20", "address": "40hex", "name": "...", "symbol": "BVV5", "decimals": 8, "holders": 1}
 ]}
 ```
 
@@ -210,7 +210,7 @@ Cached for 30 seconds.
 {
   "height": 12544, "timestamp": 1796618810,
   "transactions": 24910, "contractTransactions": 17, "addresses": 209,
-  "contracts": 10, "drc20Tokens": 3, "drc721Tokens": 1, "verifiedContracts": 0,
+  "contracts": 10, "wrc20Tokens": 3, "wrc721Tokens": 1, "verifiedContracts": 0,
   "averageBlockTime": 32.7, "averageBlockTimeBlocks": 100,
   "blocks24h": 2800, "transactions24h": 5600,
   "latestReward": {"height": 12544, "reward": "6000000000", "subsidy": "6000000000", "fees": "0"}
@@ -234,7 +234,7 @@ Source: the indexer's `statistics_daily` table when it exists and has rows
 Metrics that table does not have come from the API's incremental redis store
 (days computed once from height-indexed tables, unsettled latest day(s)
 recomputed every 2 minutes): `difficulty`, `gasRefunds`, `contractCalls`,
-`failedContractCalls`, the `drc20`/`drc721` split of new contracts and token
+`failedContractCalls`, the `wrc20`/`wrc721` split of new contracts and token
 transfers, and `/stats/daily-new-tokens`. For days the store has not computed
 yet (its first backfill), those are read per day through the height-range
 indexes of `token_transfer`, `contract`, `evm_receipt` and `header` (cached 2
@@ -244,7 +244,7 @@ everything comes from the store as before.
 With `statistics_daily`, `transactions` counts only ordinary transactions
 (coinbase, coinstake and condensing transactions excluded), `averageFee` is
 `fees / transactions`, and `/stats/daily-token-transfers` `total` also counts
-DRC1155 transfers. The legacy series `/stats/daily-transactions`,
+WRC1155 transfers. The legacy series `/stats/daily-transactions`,
 `/stats/address-growth` (running sum of `new_addresses`), `/stats/daily-supply`
 and `/stats/daily-stakers` keep their shapes and are served from
 `statistics_daily` too; their unbounded background recomputation is skipped.
@@ -256,19 +256,19 @@ and `/stats/daily-stakers` keep their shapes and are served from
 | `/stats/daily-block-time` | `blocks`, `averageBlockTime` (seconds) |
 | `/stats/daily-fees` | `transactions`, `fees`, `gasRefunds`, `averageFee` (satoshi; fees net of gas refunds; average over non-reward transactions) |
 | `/stats/daily-gas-used` | `contractCalls`, `failedContractCalls`, `gasUsed` |
-| `/stats/daily-new-contracts` | `contracts`, `drc20`, `drc721` |
+| `/stats/daily-new-contracts` | `contracts`, `wrc20`, `wrc721` |
 | `/stats/daily-active-addresses` | `activeAddresses` (distinct senders/receivers), `newAddresses` |
-| `/stats/daily-token-transfers` | `drc20`, `drc721`, `total` |
-| `/stats/daily-new-tokens` | `drc20`, `drc721` |
+| `/stats/daily-token-transfers` | `wrc20`, `wrc721`, `total` |
+| `/stats/daily-new-tokens` | `wrc20`, `wrc721` |
 | `/stats/daily-staking-rewards` | `blocks`, `stakedBlocks`, `stakers`, `rewards`, `minted`, `fees`, `averageReward` (satoshi) |
 
 ## WRC20 and WRC721 tokens
 
-### `GET /drc20/:token`
+### `GET /wrc20/:token`
 
 ```json
 {
-  "address": "40hex", "addressHex": "40hex", "type": "drc20",
+  "address": "40hex", "addressHex": "40hex", "type": "wrc20",
   "name": "...", "symbol": "...", "decimals": 8, "totalSupply": "...", "version": null,
   "holders": 1, "transfers": 3,
   "creator": "address", "creationTransaction": "64hex", "creationBlockHeight": 2414, "creationTimestamp": 1796306245,
@@ -276,21 +276,21 @@ and `/stats/daily-stakers` keep their shapes and are served from
 }
 ```
 
-### `GET /drc721/:token`
+### `GET /wrc721/:token`
 
-Same contract fields with `"type": "drc721"`, `name`, `symbol`, `totalSupply`,
+Same contract fields with `"type": "wrc721"`, `name`, `symbol`, `totalSupply`,
 `tokens` (owned, not burned), `holders`, `transfers`.
 
-### `GET /drc721/:token/holders`
+### `GET /wrc721/:token/holders`
 
 Paginated (max 100): `{"totalCount", "list": [{"address", "addressHex"?, "count", "percentage"}]}`.
 
-### `GET /drc721/:token/inventory`
+### `GET /wrc721/:token/inventory`
 
 Paginated (max 100), by token id:
 `{"totalCount", "tokens": [{"tokenId": "64hex", "tokenIdDecimal": "1", "owner", "ownerHex"?}]}`.
 
-### `GET /drc721/:token/transfers` and `GET /drc721/transfers`
+### `GET /wrc721/:token/transfers` and `GET /wrc721/transfers`
 
 Paginated (max 100), newest first; per-token list also accepts the block
 filter and `?tokenId=` (decimal or `0x` hex).
@@ -308,7 +308,7 @@ filter and `?tokenId=` (decimal or `0x` hex).
 `from: null` is a mint, `to: null` a burn. Contract counterparties also carry
 `fromHex`/`toHex`.
 
-### `GET /drc721/:token/token/:tokenId`
+### `GET /wrc721/:token/token/:tokenId`
 
 `{"contract", "tokenId", "tokenIdDecimal", "exists", "burned", "owner", "tokenURI", "transferCount", "transfers": [latest 25]}`
 (`tokenURI` is read from the contract through the node, `null` if it fails).
@@ -319,8 +319,8 @@ filter and `?tokenId=` (decimal or `0x` hex).
 
 Now also returns `firstTransaction` and `lastTransaction`:
 `{"id": "64hex", "blockHeight", "timestamp"} | null` (confirmed transactions
-that changed the WAGE balance). `transactionCount`, `drc20Balances` and
-`drc721Balances` were already part of the response.
+that changed the WAGE balance). `transactionCount`, `wrc20Balances` and
+`wrc721Balances` were already part of the response.
 
 For a single address, `totalReceived`, `totalSent` (and so `balance`),
 `firstTransaction` and `lastTransaction` are read from the indexer's
@@ -329,22 +329,22 @@ change newer than the statistics service's processed height (no mempool
 change either); otherwise they are aggregated from `balance_change` as before.
 The values are the same either way.
 
-### `GET /address/:address/drc721-tokens`
+### `GET /address/:address/wrc721-tokens`
 
 Paginated (max 100) NFTs owned:
 `{"totalCount", "tokens": [{"address", "addressHex", "name", "symbol", "tokenId", "tokenIdDecimal"}]}`.
 
 ### `GET /address/:address/export/:kind`
 
-`kind`: `txs`, `drc20-transfers` or `drc721-transfers`. Streams a UTF-8 CSV
+`kind`: `txs`, `wrc20-transfers` or `wrc721-transfers`. Streams a UTF-8 CSV
 (with BOM) download, newest first. Parameters: `limit` (default and maximum
 `csvExport.maxRows`, 5000), `fromBlock`, `toBlock`. Rate limited per IP
 (`csvExport.ratelimit`, default 20 per 10 minutes). `txs` needs a single
 address.
 
 * `txs`: `TxHash, BlockHeight, UnixTimestamp, DateTime (UTC), Type (transfer|coinbase|coinstake), Value_IN (WAGE), Value_OUT (WAGE), TxnFee (WAGE)`
-* `drc20-transfers`: `TxHash, BlockHeight, UnixTimestamp, DateTime (UTC), From, To, Direction (IN|OUT|SELF), Value, TokenName, TokenSymbol, ContractAddress`
-* `drc721-transfers`: as above with `TokenId` instead of `Value`
+* `wrc20-transfers`: `TxHash, BlockHeight, UnixTimestamp, DateTime (UTC), From, To, Direction (IN|OUT|SELF), Value, TokenName, TokenSymbol, ContractAddress`
+* `wrc721-transfers`: as above with `TokenId` instead of `Value`
 
 Token names and symbols are escaped against spreadsheet formula injection.
 
@@ -408,14 +408,14 @@ From `token_transfer` (Transfer events decoded by the indexer at block
 connect). Every list is newest first; paginated (default 25, max 100) with
 block filters.
 
-* `GET /address/:address/drc20-transfers`, `GET /address/:address/drc721-transfers`:
+* `GET /address/:address/wrc20-transfers`, `GET /address/:address/wrc721-transfers`:
   transfers from or to the address (base58 pubkeyhash addresses; others have
   none), complete (no window cap). `?token=<40hex>` restricts to one token.
-* `GET /contract/:contract/drc20-transfers`, `GET /contract/:contract/drc721-transfers`:
+* `GET /contract/:contract/wrc20-transfers`, `GET /contract/:contract/wrc721-transfers`:
   the same for tokens held by a contract.
-* `GET /drc20/:token/transfers`: transfers of one WRC20 token (total cached
+* `GET /wrc20/:token/transfers`: transfers of one WRC20 token (total cached
   60 seconds without block filter).
-* `GET /drc721/:token/transfers` and `GET /drc721/transfers` keep their shape
+* `GET /wrc721/:token/transfers` and `GET /wrc721/transfers` keep their shape
   and now read `token_transfer` when it exists (`reversed=false` still reads
   the event logs oldest first).
 
@@ -492,8 +492,8 @@ From the indexer's contract columns when present (`creationApproximate` is
 true for contracts created by contracts: the creating transaction is the first
 one in which they appear; `destructHeight` is exact while the indexer follows
 the tip). On an older database the creator comes from the contract's first
-receipt and `destructed` is `null`. `GET /drc20/:token` and
-`GET /drc721/:token` use the same source for `creator` /
+receipt and `destructed` is `null`. `GET /wrc20/:token` and
+`GET /wrc721/:token` use the same source for `creator` /
 `creationTransaction`. A WRC20 contract whose holder statistics have not been
 computed yet now reports `holders: 0, transactions: 0` instead of failing.
 
@@ -523,7 +523,7 @@ Unchanged shape. The block filter now applies to the log's own
 | `csvExport.maxRows`, `csvExport.ratelimit` | 5000, 20 / 10 min | |
 | `statistics.daysPerRun` | 60 | settled days computed per 2-minute cycle |
 | `bodyParser.jsonLimit` | `3mb` | verification bodies |
-| `disableTableUpdates` | false | skip rich_list/qrc20_statistics rewrites (second instance on a shared database) |
+| `disableTableUpdates` | false | skip rich_list/wrc20_statistics rewrites (second instance on a shared database) |
 
 Database: the API owns two tables, created by
 [`verified-contract.sql`](verified-contract.sql) (`CREATE TABLE IF NOT EXISTS`):

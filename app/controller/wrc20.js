@@ -3,7 +3,7 @@ const {Controller} = require('egg')
 class WRC20Controller extends Controller {
   async list() {
     const {ctx} = this
-    let {totalCount, tokens} = await ctx.service.drc20.listQRC20Tokens()
+    let {totalCount, tokens} = await ctx.service.wrc20.listWRC20Tokens()
     ctx.body = {
       totalCount,
       tokens: tokens.map(item => ({
@@ -22,15 +22,15 @@ class WRC20Controller extends Controller {
 
   async summary() {
     const {ctx} = this
-    ctx.assert(ctx.state.token.type === 'qrc20', 404)
-    let summary = await ctx.service.token.getQRC20Summary(ctx.state.token.contractAddress)
+    ctx.assert(ctx.state.token.type === 'wrc20', 404)
+    let summary = await ctx.service.token.getWRC20Summary(ctx.state.token.contractAddress)
     ctx.assert(summary, 404)
     ctx.body = summary
   }
 
   async allTransactions() {
     const {ctx} = this
-    let {totalCount, transactions} = await ctx.service.drc20.getAllQRC20TokenTransactions()
+    let {totalCount, transactions} = await ctx.service.wrc20.getAllWRC20TokenTransactions()
     ctx.body = {
       totalCount,
       transactions: transactions.map(transaction => ({
@@ -55,8 +55,8 @@ class WRC20Controller extends Controller {
 
   async transactions() {
     const {ctx} = this
-    ctx.assert(ctx.state.token.type === 'qrc20', 404)
-    let {totalCount, transactions} = await ctx.service.drc20.getQRC20TokenTransactions(ctx.state.token.contractAddress)
+    ctx.assert(ctx.state.token.type === 'wrc20', 404)
+    let {totalCount, transactions} = await ctx.service.wrc20.getWRC20TokenTransactions(ctx.state.token.contractAddress)
     ctx.body = {
       totalCount,
       transactions: transactions.map(transaction => ({
@@ -77,10 +77,10 @@ class WRC20Controller extends Controller {
   // decoded transfers of one WRC20 token (indexer table token_transfer)
   async transfers() {
     const {ctx} = this
-    ctx.assert(ctx.state.token.type === 'qrc20', 404)
+    ctx.assert(ctx.state.token.type === 'wrc20', 404)
     ctx.assert(ctx.state.pagination.limit <= 100, 400)
     let result = await ctx.service.token.getIndexedTransfers({
-      standard: 'drc20', contractAddress: ctx.state.token.contractAddress, blockFilter: true
+      standard: 'wrc20', contractAddress: ctx.state.token.contractAddress, blockFilter: true
     })
     ctx.assert(result, 404, 'token transfers are not indexed')
     ctx.body = result
@@ -88,8 +88,8 @@ class WRC20Controller extends Controller {
 
   async richList() {
     const {ctx} = this
-    ctx.assert(ctx.state.token.type === 'qrc20', 404)
-    let {totalCount, list} = await ctx.service.drc20.getQRC20TokenRichList(ctx.state.token.contractAddress)
+    ctx.assert(ctx.state.token.type === 'wrc20', 404)
+    let {totalCount, list} = await ctx.service.wrc20.getWRC20TokenRichList(ctx.state.token.contractAddress)
     ctx.body = {
       totalCount,
       list: list.map(item => ({

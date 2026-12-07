@@ -13,7 +13,7 @@ module.exports = app => {
     },
     type: {
       type: ENUM,
-      values: ['dgp', 'qrc20', 'qrc721'],
+      values: ['dgp', 'wrc20', 'wrc721'],
       allowNull: true
     },
     bytecodeSha256sum: CHAR(32).BINARY,

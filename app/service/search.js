@@ -21,29 +21,29 @@ class SearchService extends Service {
     } else {
       const db = this.ctx.model
       const {sql} = this.ctx.helper
-      let [qrc20, qrc721] = await Promise.all([
+      let [wrc20, wrc721] = await Promise.all([
         db.query(sql`
-          SELECT qrc20.contract_address AS address, qrc20.name AS name, qrc20.symbol AS symbol,
-            qrc20.decimals AS decimals, qrc20_statistics.holders AS holders
-          FROM qrc20
-          LEFT JOIN qrc20_statistics ON qrc20_statistics.contract_address = qrc20.contract_address
+          SELECT wrc20.contract_address AS address, wrc20.name AS name, wrc20.symbol AS symbol,
+            wrc20.decimals AS decimals, wrc20_statistics.holders AS holders
+          FROM wrc20
+          LEFT JOIN wrc20_statistics ON wrc20_statistics.contract_address = wrc20.contract_address
           LIMIT ${DIRECTORY_LIMIT}
         `, {type: db.QueryTypes.SELECT}),
         db.query(sql`
-          SELECT contract_address AS address, name, symbol FROM qrc721 LIMIT ${DIRECTORY_LIMIT}
+          SELECT contract_address AS address, name, symbol FROM wrc721 LIMIT ${DIRECTORY_LIMIT}
         `, {type: db.QueryTypes.SELECT})
       ])
       list = [
-        ...qrc20.map(item => ({
-          type: 'drc20',
+        ...wrc20.map(item => ({
+          type: 'wrc20',
           address: item.address.toString('hex'),
           name: item.name.toString(),
           symbol: item.symbol.toString(),
           decimals: item.decimals,
           holders: item.holders || 0
         })),
-        ...qrc721.map(item => ({
-          type: 'drc721',
+        ...wrc721.map(item => ({
+          type: 'wrc721',
           address: item.address.toString('hex'),
           name: item.name.toString(),
           symbol: item.symbol.toString(),
@@ -79,7 +79,7 @@ class SearchService extends Service {
     return {
       type: 'contract',
       address: hex,
-      contractType: {qrc20: 'drc20', qrc721: 'drc721'}[contract.type] || contract.type || null,
+      contractType: {wrc20: 'wrc20', wrc721: 'wrc721'}[contract.type] || contract.type || null,
       name: (token || verified || {}).name || null,
       symbol: token ? token.symbol : null,
       verified: Boolean(verified)
@@ -89,7 +89,7 @@ class SearchService extends Service {
   async search(query, limit = 10) {
     const {Header, Transaction, VerifiedContract} = this.ctx.model
     const {like: $like} = this.app.Sequelize.Op
-    const {Address} = this.app.qtuminfo.lib
+    const {Address} = this.app.chainlib.lib
     const transaction = this.ctx.state.transaction
     let results = []
 
@@ -149,7 +149,7 @@ class SearchService extends Service {
           address: token.address,
           name: token.name,
           symbol: token.symbol,
-          ...token.type === 'drc20' ? {decimals: token.decimals, holders: token.holders} : {}
+          ...token.type === 'wrc20' ? {decimals: token.decimals, holders: token.holders} : {}
         })
       }
       // contract names are identifiers: an indexed prefix lookup

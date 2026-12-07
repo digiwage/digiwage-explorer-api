@@ -92,9 +92,9 @@ module.exports = app => {
     controller.address.matureBalance
   )
   router.get(
-    '/address/:address/drc20-balance/:token',
+    '/address/:address/wrc20-balance/:token',
     addressMiddleware, middleware.contract('token'),
-    controller.address.qrc20TokenBalance
+    controller.address.wrc20TokenBalance
   )
   router.get(
     '/address/:address/txs',
@@ -117,27 +117,27 @@ module.exports = app => {
     controller.address.contractTransactions
   )
   router.get(
-    '/address/:address/drc20-txs/:token',
+    '/address/:address/wrc20-txs/:token',
     addressMiddleware, middleware.contract('token'), paginationMiddleware,
-    controller.address.qrc20TokenTransactions
+    controller.address.wrc20TokenTransactions
   )
   router.get(
-    '/address/:address/drc20-mempool-txs/:token',
+    '/address/:address/wrc20-mempool-txs/:token',
     addressMiddleware, middleware.contract('token'),
-    controller.address.qrc20TokenMempoolTransactions
+    controller.address.wrc20TokenMempoolTransactions
   )
   router.get(
-    '/address/:address/drc721-tokens',
+    '/address/:address/wrc721-tokens',
     addressMiddleware, paginationMiddleware,
-    controller.address.qrc721Tokens
+    controller.address.wrc721Tokens
   )
   router.get(
-    '/address/:address/export/:kind(txs|drc20-transfers|drc721-transfers)',
+    '/address/:address/export/:kind(txs|wrc20-transfers|wrc721-transfers)',
     exportLimit, addressMiddleware,
     controller.address.exportCSV
   )
   router.get(
-    '/address/:address/:standard(drc20|drc721)-transfers',
+    '/address/:address/:standard(wrc20|wrc721)-transfers',
     addressMiddleware, middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
     controller.address.tokenTransfers
   )
@@ -157,14 +157,14 @@ module.exports = app => {
     controller.address.balanceHistory
   )
   router.get(
-    '/address/:address/drc20-balance-history',
+    '/address/:address/wrc20-balance-history',
     addressMiddleware, paginationMiddleware,
-    controller.address.qrc20BalanceHistory
+    controller.address.wrc20BalanceHistory
   )
   router.get(
-    '/address/:address/drc20-balance-history/:token',
+    '/address/:address/wrc20-balance-history/:token',
     addressMiddleware, middleware.contract('token'), paginationMiddleware,
-    controller.address.qrc20BalanceHistory
+    controller.address.wrc20BalanceHistory
   )
 
   // Chain-wide feed of every contract call/create, across every contract.
@@ -209,7 +209,7 @@ module.exports = app => {
     controller.contract.transactions
   )
   router.get(
-    '/contract/:contract/:standard(drc20|drc721)-transfers',
+    '/contract/:contract/:standard(wrc20|wrc721)-transfers',
     contractMiddleware, middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
     controller.contract.tokenTransfers
   )
@@ -229,14 +229,14 @@ module.exports = app => {
     controller.contract.balanceHistory
   )
   router.get(
-    '/contract/:contract/drc20-balance-history',
+    '/contract/:contract/wrc20-balance-history',
     contractMiddleware, paginationMiddleware,
-    controller.contract.qrc20BalanceHistory
+    controller.contract.wrc20BalanceHistory
   )
   router.get(
-    '/contract/:contract/drc20-balance-history/:token',
+    '/contract/:contract/wrc20-balance-history/:token',
     contractMiddleware, middleware.contract('token'), paginationMiddleware,
-    controller.contract.qrc20BalanceHistory
+    controller.contract.wrc20BalanceHistory
   )
   router.get(
     '/contract/:contract/call',
@@ -249,69 +249,69 @@ module.exports = app => {
     controller.contract.searchLogs
   )
   router.get(
-    '/drc20',
+    '/wrc20',
     paginationMiddleware,
-    controller.drc20.list
+    controller.wrc20.list
   )
   router.get(
-    '/drc20/txs',
+    '/wrc20/txs',
     paginationMiddleware,
-    controller.drc20.allTransactions
+    controller.wrc20.allTransactions
   )
   router.get(
-    '/drc20/:token/txs',
+    '/wrc20/:token/txs',
     middleware.contract('token'), paginationMiddleware, blockFilterMiddleware,
-    controller.drc20.transactions
+    controller.wrc20.transactions
   )
   router.get(
-    '/drc20/:token/transfers',
+    '/wrc20/:token/transfers',
     middleware.contract('token'), middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
-    controller.drc20.transfers
+    controller.wrc20.transfers
   )
   router.get(
-    '/drc20/:token/rich-list',
+    '/wrc20/:token/rich-list',
     middleware.contract('token'), paginationMiddleware,
-    controller.drc20.richList
+    controller.wrc20.richList
   )
   router.get(
-    '/drc20/:token',
+    '/wrc20/:token',
     middleware.contract('token'),
-    controller.drc20.summary
+    controller.wrc20.summary
   )
   router.get(
-    '/drc721',
+    '/wrc721',
     paginationMiddleware,
-    controller.drc721.list
+    controller.wrc721.list
   )
   router.get(
-    '/drc721/transfers',
+    '/wrc721/transfers',
     paginationMiddleware,
-    controller.drc721.allTransfers
+    controller.wrc721.allTransfers
   )
   router.get(
-    '/drc721/:token',
+    '/wrc721/:token',
     middleware.contract('token'),
-    controller.drc721.summary
+    controller.wrc721.summary
   )
   router.get(
-    '/drc721/:token/holders',
+    '/wrc721/:token/holders',
     middleware.contract('token'), paginationMiddleware,
-    controller.drc721.holders
+    controller.wrc721.holders
   )
   router.get(
-    '/drc721/:token/inventory',
+    '/wrc721/:token/inventory',
     middleware.contract('token'), paginationMiddleware,
-    controller.drc721.inventory
+    controller.wrc721.inventory
   )
   router.get(
-    '/drc721/:token/transfers',
+    '/wrc721/:token/transfers',
     middleware.contract('token'), paginationMiddleware, blockFilterMiddleware,
-    controller.drc721.transfers
+    controller.wrc721.transfers
   )
   router.get(
-    '/drc721/:token/token/:tokenId',
+    '/wrc721/:token/token/:tokenId',
     middleware.contract('token'),
-    controller.drc721.tokenInfo
+    controller.wrc721.tokenInfo
   )
 
   router.get(`/search`, controller.misc.classify)
@@ -345,9 +345,9 @@ module.exports = app => {
   io.route('subscribe', io.controller.default.subscribe)
   io.route('unsubscribe', io.controller.default.unsubscribe)
 
-  // Insight-API-compatible surface, for light wallets (e.g. qtumjs-wallet's
-  // Insight client) that expect this exact path/response shape rather than
-  // qtuminfo-api's own native routes above. See app/controller/insight.js.
+  // Insight-API-compatible surface, for light wallets (their Insight
+  // client) that expect this exact path/response shape rather than
+  // digiwage-explorer-api's own native routes above. See app/controller/insight.js.
   router.get(
     '/insight-api/addr/:address/utxo',
     addressMiddleware,
@@ -362,9 +362,8 @@ module.exports = app => {
   router.get('/insight-api/txs/', controller.insight.transactions)
   router.post('/insight-api/tx/send', controller.transaction.send)
   router.get('/insight-api/utils/estimatefee', controller.insight.estimateFee)
-  // qtumjs-wallet's Insight client calls this exact path (data as a path
-  // segment, not a query param) for read-only contract calls -- see
-  // node_modules/qtumjs-wallet/lib/Insight.js's contractCall(). Reuses the
+  // The wallet's Insight client calls this exact path (data as a path
+  // segment, not a query param) for read-only contract calls. Reuses the
   // same contract() middleware as /contract/:contract/call above, just
   // keyed off :address instead of :contract to match this path shape.
   router.get(

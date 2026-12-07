@@ -1,11 +1,10 @@
 const {Controller} = require('egg')
 
-// Insight-API-compatible surface for light wallets built against
-// qtumjs-wallet-style clients (e.g. Insight.ts). Wraps the existing
-// qtuminfo services/models instead of duplicating their logic, and
-// reshapes the responses into the field names those clients expect.
-// Mounted under /insight-api so it never collides with this API's
-// own native routes, which keep their original shapes for qtuminfo-ui.
+// Insight-API-compatible surface for light wallets that use an Insight
+// client. Wraps the existing services/models instead of duplicating their
+// logic, and reshapes the responses into the field names those clients
+// expect. Mounted under /insight-api so it never collides with this API's
+// own native routes, which keep their shapes for the explorer UI.
 class InsightController extends Controller {
   async utxo() {
     const {ctx} = this
@@ -60,7 +59,7 @@ class InsightController extends Controller {
     const {ctx} = this
     let {address, pageNum = 0} = ctx.query
     ctx.assert(address, 400)
-    const {Address: RawAddress} = ctx.app.qtuminfo.lib
+    const {Address: RawAddress} = ctx.app.chainlib.lib
     const chain = ctx.app.chain
     const {Address} = ctx.model
     const {in: $in} = ctx.app.Sequelize.Op
@@ -94,7 +93,7 @@ class InsightController extends Controller {
   async estimateFee() {
     const {ctx} = this
     let nbBlocks = Number(ctx.query.nbBlocks || 6)
-    let client = new ctx.app.qtuminfo.rpc(ctx.app.config.qtuminfo.rpc)
+    let client = new ctx.app.chainlib.rpc(ctx.app.config.indexer.rpc)
     let result = await client.estimatesmartfee(nbBlocks)
     ctx.body = result.feerate || 0.004
   }
@@ -130,7 +129,7 @@ class InsightController extends Controller {
       fees: Number(tx.fees) / 1e8,
       blockhash: tx.blockHash,
       blockheight: tx.blockHeight,
-      isqrc20Transfer: Boolean(tx.drc20TokenTransfers && tx.drc20TokenTransfers.length)
+      iswrc20Transfer: Boolean(tx.wrc20TokenTransfers && tx.wrc20TokenTransfers.length)
     }
   }
 }

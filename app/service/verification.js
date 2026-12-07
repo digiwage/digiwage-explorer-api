@@ -389,7 +389,7 @@ class VerificationService extends Service {
   // + constructor arguments). Null for contracts created by other contracts
   // or present since genesis.
   async getContractCreation(contractAddress) {
-    const {Address, OutputScript} = this.app.qtuminfo.lib
+    const {Address, OutputScript} = this.app.chainlib.lib
     const db = this.ctx.model
     const {sql} = this.ctx.helper
     let [receipt] = await db.query(sql`
@@ -438,7 +438,7 @@ class VerificationService extends Service {
     if (!code) {
       // not indexed with code: ask the node
       try {
-        let client = new this.app.qtuminfo.rpc(this.app.config.qtuminfo.rpc)
+        let client = new this.app.chainlib.rpc(this.app.config.indexer.rpc)
         let info = await client.getaccountinfo(contractAddress.toString('hex'))
         code = info && info.code
       } catch (err) {}
@@ -634,10 +634,10 @@ class VerificationService extends Service {
     if (row) {
       return {source: 'verified', name: row.name, abi: JSON.parse(row.abi)}
     }
-    if (type === 'qrc20') {
-      return {source: 'drc20', name: null, abi: abiLib.standardABIs.drc20}
-    } else if (type === 'qrc721') {
-      return {source: 'drc721', name: null, abi: abiLib.standardABIs.drc721}
+    if (type === 'wrc20') {
+      return {source: 'wrc20', name: null, abi: abiLib.standardABIs.wrc20}
+    } else if (type === 'wrc721') {
+      return {source: 'wrc721', name: null, abi: abiLib.standardABIs.wrc721}
     }
     return {source: null, name: null, abi: null}
   }
@@ -695,7 +695,7 @@ class VerificationService extends Service {
       contracts: list.map(item => ({
         address: item.address.toString('hex'),
         name: item.name,
-        type: {qrc20: 'drc20', qrc721: 'drc721'}[item.type] || item.type || null,
+        type: {wrc20: 'wrc20', wrc721: 'wrc721'}[item.type] || item.type || null,
         compiler: item.compiler,
         optimization: {enabled: Boolean(item.optimizationEnabled), runs: item.optimizationRuns},
         evmVersion: item.evmVersion || 'default',

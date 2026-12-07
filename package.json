@@ -1,10 +1,10 @@
 {
-  "name": "qtuminfo-api",
+  "name": "digiwage-explorer-api",
   "private": true,
   "scripts": {
     "prepare-runtime": "node scripts/prepare-runtime.js",
-    "start": "npm run prepare-runtime && egg-scripts start --title=qtuminfo-api --sticky --daemon",
-    "stop": "egg-scripts stop --title=qtuminfo-api",
+    "start": "npm run prepare-runtime && egg-scripts start --title=digiwage-explorer-api --sticky --daemon",
+    "stop": "egg-scripts stop --title=digiwage-explorer-api",
     "dev": "egg-bin dev",
     "lint": "eslint --ext .js app config"
   },

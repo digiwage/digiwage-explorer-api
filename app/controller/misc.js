@@ -64,7 +64,7 @@ class MiscController extends Controller {
   }
 
   async prices() {
-    this.ctx.body = JSON.parse(await this.app.redis.hget(this.app.name, 'qtum-price'))
+    this.ctx.body = JSON.parse(await this.app.redis.hget(this.app.name, 'wage-price'))
   }
 }
 

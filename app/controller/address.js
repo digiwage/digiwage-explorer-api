@@ -12,7 +12,7 @@ class AddressController extends Controller {
       unconfirmed: summary.unconfirmed.toString(),
       staking: summary.staking.toString(),
       mature: summary.mature.toString(),
-      drc20Balances: summary.qrc20Balances.map(item => ({
+      wrc20Balances: summary.wrc20Balances.map(item => ({
         address: item.addressHex.toString('hex'),
         addressHex: item.addressHex.toString('hex'),
         name: item.name,
@@ -25,7 +25,7 @@ class AddressController extends Controller {
         },
         isUnconfirmed: item.isUnconfirmed
       })),
-      drc721Balances: summary.qrc721Balances.map(item => ({
+      wrc721Balances: summary.wrc721Balances.map(item => ({
         address: item.addressHex.toString('hex'),
         addressHex: item.addressHex.toString('hex'),
         name: item.name,
@@ -40,21 +40,21 @@ class AddressController extends Controller {
     }
   }
 
-  async qrc721Tokens() {
+  async wrc721Tokens() {
     let {ctx} = this
-    const {Address: RawAddress} = this.app.qtuminfo.lib
+    const {Address: RawAddress} = this.app.chainlib.lib
     ctx.assert(ctx.state.pagination.limit <= 100, 400)
     let hexAddresses = ctx.state.address.rawAddresses
       .filter(address => address.type === RawAddress.PAY_TO_PUBLIC_KEY_HASH)
       .map(address => address.data)
-    ctx.body = await ctx.service.token.getAddressQRC721Tokens(hexAddresses)
+    ctx.body = await ctx.service.token.getAddressWRC721Tokens(hexAddresses)
   }
 
   // WRC20 / WRC721 transfers in and out of the address (decoded by the
   // indexer), newest first; ?token= restricts to one token contract
   async tokenTransfers() {
     let {ctx} = this
-    const {Address: RawAddress} = this.app.qtuminfo.lib
+    const {Address: RawAddress} = this.app.chainlib.lib
     ctx.assert(ctx.state.pagination.limit <= 100, 400)
     let standard = ctx.params.standard
     let contractAddress = null
@@ -122,13 +122,13 @@ class AddressController extends Controller {
     ctx.body = unconfirmed.toString()
   }
 
-  async qrc20TokenBalance() {
+  async wrc20TokenBalance() {
     let {ctx} = this
     let {address, token} = ctx.state
-    if (token.type !== 'qrc20') {
+    if (token.type !== 'wrc20') {
       ctx.body = {}
     }
-    let {name, symbol, decimals, balance, unconfirmed} = await ctx.service.drc20.getQRC20Balance(address.rawAddresses, token.contractAddress)
+    let {name, symbol, decimals, balance, unconfirmed} = await ctx.service.wrc20.getWRC20Balance(address.rawAddresses, token.contractAddress)
     ctx.body = {
       name,
       symbol,
@@ -208,10 +208,10 @@ class AddressController extends Controller {
     }
   }
 
-  async qrc20TokenTransactions() {
+  async wrc20TokenTransactions() {
     let {ctx} = this
     let {address, token} = ctx.state
-    let {totalCount, transactions} = await ctx.service.address.getAddressQRC20TokenTransactions(address.rawAddresses, token)
+    let {totalCount, transactions} = await ctx.service.address.getAddressWRC20TokenTransactions(address.rawAddresses, token)
     ctx.body = {
       totalCount,
       transactions: transactions.map(transaction => ({
@@ -231,10 +231,10 @@ class AddressController extends Controller {
     }
   }
 
-  async qrc20TokenMempoolTransactions() {
+  async wrc20TokenMempoolTransactions() {
     let {ctx} = this
     let {address, token} = ctx.state
-    let transactions = await ctx.service.address.getAddressQRC20TokenMempoolTransactions(address.rawAddresses, token)
+    let transactions = await ctx.service.address.getAddressWRC20TokenMempoolTransactions(address.rawAddresses, token)
     ctx.body = transactions.map(transaction => ({
       transactionId: transaction.transactionId.toString('hex'),
       outputIndex: transaction.outputIndex,
@@ -280,12 +280,12 @@ class AddressController extends Controller {
     }
   }
 
-  async qrc20BalanceHistory() {
-    const {Address} = this.app.qtuminfo.lib
+  async wrc20BalanceHistory() {
+    const {Address} = this.app.chainlib.lib
     let {ctx} = this
     let tokenAddress = null
     if (ctx.state.token) {
-      if (ctx.state.token.type === 'qrc20') {
+      if (ctx.state.token.type === 'wrc20') {
         tokenAddress = ctx.state.token.contractAddress
       } else {
         ctx.body = {
@@ -298,7 +298,7 @@ class AddressController extends Controller {
     let hexAddresses = ctx.state.address.rawAddresses
       .filter(address => address.type === Address.PAY_TO_PUBLIC_KEY_HASH)
       .map(address => address.data)
-    let {totalCount, transactions} = await ctx.service.drc20.getQRC20BalanceHistory(hexAddresses, tokenAddress)
+    let {totalCount, transactions} = await ctx.service.wrc20.getWRC20BalanceHistory(hexAddresses, tokenAddress)
     ctx.body = {
       totalCount,
       transactions: transactions.map(tx => ({

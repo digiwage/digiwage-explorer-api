@@ -141,10 +141,10 @@ class ExportService extends Service {
     })
   }
 
-  // kind: 'drc20' or 'drc721'
+  // kind: 'wrc20' or 'wrc721'
   async exportTokenTransfers(address, kind, options) {
     const {ctx} = this
-    const {Address: RawAddress} = this.app.qtuminfo.lib
+    const {Address: RawAddress} = this.app.chainlib.lib
     const db = this.ctx.model
     const {sql} = this.ctx.helper
     let hexAddresses = address.rawAddresses
@@ -153,9 +153,9 @@ class ExportService extends Service {
     ctx.assert(hexAddresses.length > 0 && hexAddresses.length <= 10, 400, 'token transfers exist for P2PKH addresses only')
     let own = new Set(hexAddresses.map(item => item.toString('hex')))
     let topics = hexAddresses.map(item => Buffer.concat([Buffer.alloc(12), item]))
-    let isNFT = kind === 'drc721'
+    let isNFT = kind === 'wrc721'
     let shape = isNFT ? 'log.topic4 IS NOT NULL' : 'log.topic3 IS NOT NULL AND log.topic4 IS NULL'
-    let table = isNFT ? 'qrc721' : 'qrc20'
+    let table = isNFT ? 'wrc721' : 'wrc20'
     this.stream(`${ctx.params.address}-${kind}-transfers.csv`, [
       'TxHash', 'BlockHeight', 'UnixTimestamp', 'DateTime (UTC)', 'From', 'To', 'Direction',
       ...isNFT ? ['TokenId'] : ['Value'],

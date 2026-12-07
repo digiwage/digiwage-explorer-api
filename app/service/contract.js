@@ -2,7 +2,7 @@ const {Service} = require('egg')
 
 class ContractService extends Service {
   async getContractAddresses(list) {
-    const {Address} = this.app.qtuminfo.lib
+    const {Address} = this.app.chainlib.lib
     const chain = this.app.chain
     const {Contract} = this.ctx.model
 
@@ -59,28 +59,28 @@ class ContractService extends Service {
   }
 
   async getContractSummary(contractAddress, addressIds) {
-    const {Contract, Drc20: QRC20, Drc20Statistics: QRC20Statistics, Drc721: QRC721} = this.ctx.model
-    const {balance: balanceService, drc20: qrc20Service, drc721: qrc721Service} = this.ctx.service
+    const {Contract, Wrc20: WRC20, Wrc20Statistics: WRC20Statistics, Wrc721: WRC721} = this.ctx.model
+    const {balance: balanceService, wrc20: wrc20Service, wrc721: wrc721Service} = this.ctx.service
     let contract = await Contract.findOne({
       where: {address: contractAddress},
       attributes: ['addressString', 'vm', 'type', 'bytecodeSha256sum'],
       include: [
         {
-          model: QRC20,
-          as: 'qrc20',
+          model: WRC20,
+          as: 'wrc20',
           required: false,
           attributes: ['name', 'symbol', 'decimals', 'totalSupply', 'version'],
           // statistics rows are filled by a periodic job; a token is still
           // a token before its first run
           include: [{
-            model: QRC20Statistics,
+            model: WRC20Statistics,
             as: 'statistics',
             required: false
           }]
         },
         {
-          model: QRC721,
-          as: 'qrc721',
+          model: WRC721,
+          as: 'wrc721',
           required: false,
           attributes: ['name', 'symbol', 'totalSupply']
         }
@@ -90,16 +90,16 @@ class ContractService extends Service {
     let [
       {totalReceived, totalSent},
       unconfirmed,
-      qrc20Balances,
-      qrc721Balances,
+      wrc20Balances,
+      wrc721Balances,
       transactionCount,
       bytecode,
       lifecycle
     ] = await Promise.all([
       balanceService.getTotalBalanceChanges(addressIds),
       balanceService.getUnconfirmedBalance(addressIds),
-      qrc20Service.getAllQRC20Balances([contractAddress]),
-      qrc721Service.getAllQRC721Balances([contractAddress]),
+      wrc20Service.getAllWRC20Balances([contractAddress]),
+      wrc721Service.getAllWRC721Balances([contractAddress]),
       this.getContractTransactionCount(contractAddress, addressIds),
       this.getContractBytecode(contract.bytecodeSha256sum),
       this.getContractLifecycle(contractAddress)
@@ -110,30 +110,30 @@ class ContractService extends Service {
       vm: contract.vm,
       type: contract.type,
       bytecode,
-      ...contract.type === 'qrc20' ? {
-        qrc20: {
-          name: contract.qrc20.name,
-          symbol: contract.qrc20.symbol,
-          decimals: contract.qrc20.decimals,
-          totalSupply: contract.qrc20.totalSupply,
-          version: contract.qrc20.version,
-          holders: contract.qrc20.statistics ? contract.qrc20.statistics.holders : 0,
-          transactions: contract.qrc20.statistics ? contract.qrc20.statistics.transactions : 0
+      ...contract.type === 'wrc20' ? {
+        wrc20: {
+          name: contract.wrc20.name,
+          symbol: contract.wrc20.symbol,
+          decimals: contract.wrc20.decimals,
+          totalSupply: contract.wrc20.totalSupply,
+          version: contract.wrc20.version,
+          holders: contract.wrc20.statistics ? contract.wrc20.statistics.holders : 0,
+          transactions: contract.wrc20.statistics ? contract.wrc20.statistics.transactions : 0
         }
       } : {},
-      ...contract.type === 'qrc721' ? {
-        qrc721: {
-          name: contract.qrc721.name,
-          symbol: contract.qrc721.symbol,
-          totalSupply: contract.qrc721.totalSupply
+      ...contract.type === 'wrc721' ? {
+        wrc721: {
+          name: contract.wrc721.name,
+          symbol: contract.wrc721.symbol,
+          totalSupply: contract.wrc721.totalSupply
         }
       } : {},
       balance: totalReceived - totalSent,
       totalReceived,
       totalSent,
       unconfirmed,
-      qrc20Balances,
-      qrc721Balances,
+      wrc20Balances,
+      wrc721Balances,
       transactionCount,
       lifecycle
     }
@@ -158,7 +158,7 @@ class ContractService extends Service {
         destructHeight: null
       }
     }
-    const {Address} = this.app.qtuminfo.lib
+    const {Address} = this.app.chainlib.lib
     const db = this.ctx.model
     const {sql} = this.ctx.helper
     let [row] = await db.query(sql`
@@ -207,7 +207,7 @@ class ContractService extends Service {
   }
 
   async getContractTransactionCount(contractAddress, addressIds) {
-    const TransferABI = this.app.qtuminfo.lib.Solidity.qrc20ABIs.find(abi => abi.name === 'Transfer')
+    const TransferABI = this.app.chainlib.lib.Solidity.wrc20ABIs.find(abi => abi.name === 'Transfer')
     const db = this.ctx.model
     let {sql} = this.ctx.helper
     let topic = Buffer.concat([Buffer.alloc(12), contractAddress])
@@ -226,12 +226,12 @@ class ContractService extends Service {
         SELECT receipt.transaction_id AS transaction_id FROM evm_receipt receipt, evm_receipt_log log, contract
         WHERE log.receipt_id = receipt._id
           AND ${this.ctx.service.block.getRawBlockFilter('receipt.block_height')}
-          AND contract.address = log.address AND contract.type IN ('qrc20', 'qrc721')
+          AND contract.address = log.address AND contract.type IN ('wrc20', 'wrc721')
           AND log.topic1 = ${TransferABI.id}
           AND (log.topic2 = ${topic} OR log.topic3 = ${topic})
           AND (
-            (contract.type = 'qrc20' AND log.topic3 IS NOT NULL AND log.topic4 IS NULL)
-            OR (contract.type = 'qrc721' AND log.topic4 IS NOT NULL)
+            (contract.type = 'wrc20' AND log.topic3 IS NOT NULL AND log.topic4 IS NULL)
+            OR (contract.type = 'wrc721' AND log.topic4 IS NOT NULL)
           )
       ) list
     `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
@@ -239,7 +239,7 @@ class ContractService extends Service {
   }
 
   async getContractTransactions(contractAddress, addressIds) {
-    const TransferABI = this.app.qtuminfo.lib.Solidity.qrc20ABIs.find(abi => abi.name === 'Transfer')
+    const TransferABI = this.app.chainlib.lib.Solidity.wrc20ABIs.find(abi => abi.name === 'Transfer')
     const db = this.ctx.model
     let {sql} = this.ctx.helper
     let {limit, offset, reversed = true} = this.ctx.state.pagination
@@ -264,12 +264,12 @@ class ContractService extends Service {
           FROM evm_receipt receipt, evm_receipt_log log, contract
           WHERE log.receipt_id = receipt._id
             AND ${this.ctx.service.block.getRawBlockFilter('receipt.block_height')}
-            AND contract.address = log.address AND contract.type IN ('qrc20', 'qrc721')
+            AND contract.address = log.address AND contract.type IN ('wrc20', 'wrc721')
             AND log.topic1 = ${TransferABI.id}
             AND (log.topic2 = ${topic} OR log.topic3 = ${topic})
             AND (
-              (contract.type = 'qrc20' AND log.topic3 IS NOT NULL AND log.topic4 IS NULL)
-              OR (contract.type = 'qrc721' AND log.topic4 IS NOT NULL)
+              (contract.type = 'wrc20' AND log.topic3 IS NOT NULL AND log.topic4 IS NULL)
+              OR (contract.type = 'wrc721' AND log.topic4 IS NOT NULL)
             )
         ) list
         ORDER BY block_height ${{raw: order}}, index_in_block ${{raw: order}}, _id ${{raw: order}}
@@ -306,7 +306,7 @@ class ContractService extends Service {
   }
 
   async getAllContractTransactions() {
-    const {Address, OutputScript} = this.app.qtuminfo.lib
+    const {Address, OutputScript} = this.app.chainlib.lib
     const {
       Header, Transaction, TransactionOutput, Contract, EvmReceipt: EVMReceipt, EvmReceiptLog: EVMReceiptLog,
       where, col
@@ -399,7 +399,7 @@ class ContractService extends Service {
   }
 
   async getContractBasicTransactions(contractAddress) {
-    const {Address, OutputScript} = this.app.qtuminfo.lib
+    const {Address, OutputScript} = this.app.chainlib.lib
     const {
       Header, Transaction, TransactionOutput, Contract, EvmReceipt: EVMReceipt, EvmReceiptLog: EVMReceiptLog,
       where, col
@@ -493,7 +493,7 @@ class ContractService extends Service {
   }
 
   async callContract(contract, data, sender) {
-    let client = new this.app.qtuminfo.rpc(this.app.config.qtuminfo.rpc)
+    let client = new this.app.chainlib.rpc(this.app.config.indexer.rpc)
     return await client.callcontract(
       contract.toString('hex'),
       data.toString('hex'),
@@ -502,7 +502,7 @@ class ContractService extends Service {
   }
 
   async searchLogs({contract, topic1, topic2, topic3, topic4} = {}) {
-    const {Address} = this.app.qtuminfo.lib
+    const {Address} = this.app.chainlib.lib
     const db = this.ctx.model
     const {Header, Transaction, EvmReceipt: EVMReceipt, EvmReceiptLog: EVMReceiptLog, Contract} = db
     const {in: $in} = this.ctx.app.Sequelize.Op
@@ -602,7 +602,7 @@ class ContractService extends Service {
     }
     const {Contract} = this.ctx.model
     const {in: $in} = this.app.Sequelize.Op
-    const {Address} = this.app.qtuminfo.lib
+    const {Address} = this.app.chainlib.lib
     let result = addresses.map(address => Buffer.compare(address, Buffer.alloc(20)) === 0 ? null : address)
 
     let contracts = await Contract.findAll({
