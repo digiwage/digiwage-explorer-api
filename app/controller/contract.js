@@ -1,4 +1,8 @@
 const {Controller} = require('egg')
+function unavailable(ctx, error) {
+  ctx.status = 503
+  ctx.body = {error, coverage: 'UNVERIFIED_INCOMPLETE'}
+}
 
 class ContractController extends Controller {
   async summary() {
@@ -11,7 +15,14 @@ class ContractController extends Controller {
     // and isn't renamed here. Only the public API surface (this response)
     // presents it as DRC-20/DRC-721.
     const publicType = {qrc20: 'drc20', qrc721: 'drc721'}[summary.type] || summary.type
+    const privateMode=process.env.DWE_PRIVATE_DEPLOYMENT === '1'
+    const evidence=privateMode?await require('../lib/contract-token-status').read(ctx.model,summary.addressHex.toString('hex'),ctx.state.transaction,true):null
+    const tokenCheckpoint = privateMode?evidence.checkpoint:await ctx.service.tokenCheckpoint.forContract(summary.addressHex.toString('hex'))
+    if (tokenCheckpoint===undefined && process.env.DWE_PRIVATE_DEPLOYMENT !== '1') return unavailable(ctx,'TOKEN_CHECKPOINT_UNAVAILABLE')
     ctx.body = {
+      tokenCheckpoint: tokenCheckpoint ?? null,
+      tokenCoverage: 'UNVERIFIED_INCOMPLETE', // Legacy compatibility; detailed coverage below.
+      ...(privateMode?{tokenStatus:evidence.status,historicalTokenSnapshot:evidence.historicalTokenSnapshot??null}:{}),
       address: summary.addressHex.toString('hex'),
       addressHex: summary.addressHex.toString('hex'),
       vm: summary.vm,
@@ -160,38 +171,7 @@ class ContractController extends Controller {
   }
 
   async qrc20BalanceHistory() {
-    let {ctx} = this
-    let tokenAddress = null
-    if (ctx.state.token) {
-      if (ctx.state.token.type === 'qrc20') {
-        tokenAddress = ctx.state.token.contractAddress
-      } else {
-        ctx.body = {
-          totalCount: 0,
-          transactions: []
-        }
-        return
-      }
-    }
-    let {totalCount, transactions} = await ctx.service.drc20.getQRC20BalanceHistory([ctx.state.contract.contractAddress], tokenAddress)
-    ctx.body = {
-      totalCount,
-      transactions: transactions.map(tx => ({
-        id: tx.id.toString('hex'),
-        hash: tx.block.hash.toString('hex'),
-        height: tx.block.height,
-        timestamp: tx.block.timestamp,
-        tokens: tx.tokens.map(item => ({
-          address: item.addressHex.toString('hex'),
-          addressHex: item.addressHex.toString('hex'),
-          name: item.name,
-          symbol: item.symbol,
-          decimals: item.decimals,
-          amount: item.amount.toString(),
-          balance: item.balance.toString()
-        }))
-      }))
-    }
+    return unavailable(this.ctx, 'COMPLETE_TOKEN_PROJECTION_UNAVAILABLE')
   }
 
   async callContract() {

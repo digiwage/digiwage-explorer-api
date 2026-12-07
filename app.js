@@ -1,14 +1,57 @@
+const Redis = require('ioredis')
+const {Server} = require('socket.io')
+
 module.exports = app => {
   app.blockchainInfo = {
     tip: null
   }
-  const namespace = app.io.of('/')
+  app.redis = new Redis({...app.config.redis.client, lazyConnect: true, connectTimeout: 5000, maxRetriesPerRequest: 1})
+  app.beforeStart(async () => {
+    if(app.config.qtum.chain==='digiwage'){
+      if(process.env.DWE_PRIVATE_DEPLOYMENT!=='1') throw Error('HOLD_PRIVATE_NETWORK_REQUIRED')
+      const I=require(require('path').join(app.config.qtuminfo.path,'node/services/mainnet-history-identity'))
+      await I.requireIdentity(app.model,'4c58abdea3dea620354b351133cdf836edd4c52a289203afb4896379e138f1d9')
+      await I.emptyEvm(app.model)
+      const t=await require('./app/lib/token-evidence').mainnetTip(app.model)
+      if(!t) throw Error('HOLD_LOCAL_TIP')
+      app.blockchainInfo.tip={height:Number(t.height),hash:Buffer.from(t.hash,'hex')}
+    } else if(app.config.qtum.chain==='dwtestnet'){
+      if(process.env.DWE_PRIVATE_DEPLOYMENT!=='1') throw Error('HOLD_PRIVATE_NETWORK_REQUIRED')
+      const I=require(require('path').join(app.config.qtuminfo.path,'lib/new-testnet-isolation'))
+      await I.assertReady(app.model)
+      const rows = await I.select(app.model, 'SELECT height, LOWER(HEX(block_hash)) hash FROM dwe_journal_cursor WHERE id=1')
+      if (rows.length !== 1) throw Error('HOLD_LOCAL_TIP')
+      app.blockchainInfo.tip = {height: Number(rows[0].height), hash: Buffer.from(rows[0].hash, 'hex')}
+    }
+    await app.redis.ping()
+  })
+  const io = new Server({serveClient: false, maxHttpBufferSize: 65536})
+  const namespace = io.of('/')
+  app.once('server', server => io.attach(server))
+  app.beforeClose(async () => {
+    io.disconnectSockets(true)
+    if (io.engine) io.engine.close()
+    app.redis.disconnect()
+  })
+  namespace.on('connection', socket => {
+    if (app.blockchainInfo.tip) socket.emit('block-height', app.blockchainInfo.tip.height)
+    const acceptable = room => typeof room === 'string' && room.length <= 160
+    socket.on('subscribe', (...rooms) => {
+      if (rooms.length <= 16 && rooms.every(acceptable) && socket.rooms.size + rooms.length <= 64) socket.join(rooms)
+    })
+    socket.on('unsubscribe', (...rooms) => {
+      if (rooms.length <= 16 && rooms.every(acceptable)) {
+        for (const room of rooms) socket.leave(room)
+      }
+    })
+  })
 
   app.messenger.on('egg-ready', () => {
     app.messenger.sendToAgent('blockchain-info')
   })
 
   app.messenger.on('update-richlist', async () => {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') return
     let ctx = app.createAnonymousContext()
     await ctx.service.balance.updateRichList()
   })

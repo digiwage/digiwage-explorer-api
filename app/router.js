@@ -1,10 +1,20 @@
 module.exports = app => {
-  const {router, controller, io, middleware} = app
+  const {router, controller, middleware} = app
   const addressMiddleware = middleware.address()
   const blockFilterMiddleware = middleware.blockFilter()
   const contractMiddleware = middleware.contract()
   const paginationMiddleware = middleware.pagination()
 
+  if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+    router.get('/explorer-features/analytics', controller.explorerFeatures.analytics)
+    router.get('/explorer-features/contracts', controller.explorerFeatures.contracts)
+    router.get('/explorer-features/logs', controller.explorerFeatures.logs)
+    router.get('/explorer-features/token-events', controller.explorerFeatures.tokenEvents)
+    router.get('/explorer-features/token-inventory', controller.explorerFeatures.tokenInventory)
+    router.get('/explorer-features/wallet-inventory', controller.explorerFeatures.walletInventory)
+    router.get('/explorer-features/gas-usage', controller.explorerFeatures.gasUsage)
+    router.get('/explorer-features/address/:address/history', controller.explorerFeatures.addressHistory)
+  }
   router.get('/info', controller.info.index)
   router.get('/supply', controller.info.supply)
   router.get('/total-max-supply', controller.info.totalMaxSupply)
@@ -30,7 +40,7 @@ module.exports = app => {
   router.get('/txs/:ids', controller.transaction.transactions)
   router.get('/raw-tx/:id', controller.transaction.rawTransaction)
   router.get('/recent-txs', controller.transaction.recent)
-  router.post('/tx/send', controller.transaction.send)
+  if (process.env.DWE_PRIVATE_DEPLOYMENT !== '1' && !process.env.CREDENTIALS_DIRECTORY) router.post('/tx/send', controller.transaction.send)
 
   router.get(
     '/address/:address',
@@ -199,6 +209,11 @@ module.exports = app => {
     controller.drc721.list
   )
 
+  if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') router.get('/token-snapshot', controller.tokenSnapshot.index)
+  router.get('/drc721/:token/owner/:tokenId',
+    middleware.contract('token'), controller.drc721.owner)
+  router.get('/drc721/:token/txs',
+    middleware.contract('token'), paginationMiddleware, controller.drc721.transactions)
   router.get(`/search`, controller.misc.classify)
   router.get(
     '/misc/rich-list',
@@ -220,8 +235,6 @@ module.exports = app => {
     controller.statistics.chart
   )
 
-  io.route('subscribe', io.controller.default.subscribe)
-  io.route('unsubscribe', io.controller.default.unsubscribe)
 
   // Insight-API-compatible surface, for light wallets (e.g. qtumjs-wallet's
   // Insight client) that expect this exact path/response shape rather than
@@ -238,7 +251,7 @@ module.exports = app => {
   )
   router.get('/insight-api/tx/:id', controller.insight.transactionInfo)
   router.get('/insight-api/txs/', controller.insight.transactions)
-  router.post('/insight-api/tx/send', controller.transaction.send)
+  if (process.env.DWE_PRIVATE_DEPLOYMENT !== '1' && !process.env.CREDENTIALS_DIRECTORY) router.post('/insight-api/tx/send', controller.transaction.send)
   router.get('/insight-api/utils/estimatefee', controller.insight.estimateFee)
   // qtumjs-wallet's Insight client calls this exact path (data as a path
   // segment, not a query param) for read-only contract calls -- see

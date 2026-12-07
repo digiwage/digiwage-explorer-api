@@ -252,6 +252,23 @@ class BalanceService extends Service {
   }
 
   async getRichList() {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+      const {ctx} = this, db = ctx.model
+      const {limit, offset} = ctx.state.pagination
+      const E = require('../lib/token-evidence')
+      const read = async tx => {
+        const t = await E.tip(db, tx)
+        ctx.assert(t, 503, 'Canonical SQL checkpoint unavailable')
+        const source = `FROM transaction_output o JOIN address a ON a._id=o.address_id WHERE a.type BETWEEN 1 AND 4 AND o.block_height BETWEEN 1 AND ? AND (o.input_height IS NULL OR o.input_height>?) AND o.value>0 GROUP BY a._id,a.string`
+        const rows = await E.select(db, `WITH balances AS (SELECT a._id id,a.string address,SUM(o.value) balance ${source}) SELECT /*+ MAX_EXECUTION_TIME(2000) */ address,CAST(balance AS CHAR) balance,COUNT(*) OVER() total FROM balances ORDER BY balances.balance DESC,id ASC LIMIT ? OFFSET ?`, [t.height,t.height,limit,offset], tx)
+        const total = rows.length ? Number(rows[0].total) : Number((await E.select(db, `SELECT /*+ MAX_EXECUTION_TIME(2000) */ COUNT(*) total FROM (SELECT a._id ${source}) balances`,[t.height,t.height],tx))[0].total)
+        ctx.assert(Number.isSafeInteger(total),503,'Ranking unavailable')
+        return {totalCount:total,list:rows.map(x=>({address:x.address,balance:BigInt(x.balance)})),height:t.height,blockHash:t.hash,coverage:'INDEXED_NATIVE_ADDRESS_BALANCES'}
+      }
+      try { return await (ctx.state.transaction ? read(ctx.state.transaction) : db.transaction({isolationLevel:'REPEATABLE READ'},read)) }
+      catch (error) { if (error.original?.errno === 3024 || error.parent?.errno === 3024) ctx.throw(503,'Ranking query exceeded safe budget'); throw error }
+    }
+
     const db = this.ctx.model
     const {RichList} = db
     const {sql} = this.ctx.helper
@@ -306,6 +323,8 @@ class BalanceService extends Service {
   }
 
   async getBalanceRanking(addressIds) {
+    if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') return null
+
     if (addressIds.length !== 1) {
       return null
     }

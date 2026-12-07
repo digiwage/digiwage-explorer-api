@@ -1,4 +1,8 @@
 const {Controller} = require('egg')
+function unavailable(ctx, error) {
+  ctx.status = 503
+  ctx.body = {error, coverage: 'UNVERIFIED_INCOMPLETE'}
+}
 
 class AddressController extends Controller {
   async summary() {
@@ -6,6 +10,7 @@ class AddressController extends Controller {
     let {address} = ctx.state
     let summary = await ctx.service.address.getAddressSummary(address.addressIds, address.p2pkhAddressIds, address.rawAddresses)
     ctx.body = {
+      tokenCoverage: 'UNVERIFIED_INCOMPLETE',
       balance: summary.balance.toString(),
       totalReceived: summary.totalReceived.toString(),
       totalSent: summary.totalSent.toString(),
@@ -75,22 +80,15 @@ class AddressController extends Controller {
   }
 
   async qrc20TokenBalance() {
-    let {ctx} = this
-    let {address, token} = ctx.state
-    if (token.type !== 'qrc20') {
-      ctx.body = {}
-    }
-    let {name, symbol, decimals, balance, unconfirmed} = await ctx.service.drc20.getQRC20Balance(address.rawAddresses, token.contractAddress)
-    ctx.body = {
-      name,
-      symbol,
-      decimals,
-      balance: balance.toString(),
-      unconfirmed: {
-        received: unconfirmed.received.toString(),
-        sent: unconfirmed.sent.toString()
-      }
-    }
+    const {ctx}=this
+    const {Address}=ctx.app.qtuminfo.lib
+    const raw=ctx.state.address.rawAddresses
+    if (!(raw.length===1&&raw[0].type===Address.PAY_TO_PUBLIC_KEY_HASH)) return unavailable(ctx,'TOKEN_SAMPLE_UNAVAILABLE')
+    const token=await ctx.service.tokenCheckpoint.forContract(ctx.state.token.contractAddress.toString('hex'))
+    if (token===undefined) return unavailable(ctx,'TOKEN_CHECKPOINT_UNAVAILABLE')
+    const sample=token?.balances.find(b=>b.account===raw[0].data.toString('hex'))
+    if (!sample) return unavailable(ctx,'TOKEN_SAMPLE_UNAVAILABLE')
+    ctx.body={name:token.name,symbol:token.symbol,decimals:token.decimals,balance:sample.balance,height:token.height,blockHash:token.blockHash,coverage:token.coverage,unconfirmed:null}
   }
 
   async transactions() {
@@ -161,42 +159,11 @@ class AddressController extends Controller {
   }
 
   async qrc20TokenTransactions() {
-    let {ctx} = this
-    let {address, token} = ctx.state
-    let {totalCount, transactions} = await ctx.service.address.getAddressQRC20TokenTransactions(address.rawAddresses, token)
-    ctx.body = {
-      totalCount,
-      transactions: transactions.map(transaction => ({
-        transactionId: transaction.transactionId.toString('hex'),
-        outputIndex: transaction.outputIndex,
-        blockHeight: transaction.blockHeight,
-        blockHash: transaction.blockHash.toString('hex'),
-        timestamp: transaction.timestamp,
-        confirmations: transaction.confirmations,
-        from: transaction.from,
-        fromHex: transaction.fromHex && transaction.fromHex.toString('hex'),
-        to: transaction.to,
-        toHex: transaction.toHex && transaction.toHex.toString('hex'),
-        value: transaction.value.toString(),
-        amount: transaction.amount.toString()
-      }))
-    }
+    return unavailable(this.ctx, 'COMPLETE_TOKEN_PROJECTION_UNAVAILABLE')
   }
 
   async qrc20TokenMempoolTransactions() {
-    let {ctx} = this
-    let {address, token} = ctx.state
-    let transactions = await ctx.service.address.getAddressQRC20TokenMempoolTransactions(address.rawAddresses, token)
-    ctx.body = transactions.map(transaction => ({
-      transactionId: transaction.transactionId.toString('hex'),
-      outputIndex: transaction.outputIndex,
-      from: transaction.from,
-      fromHex: transaction.fromHex && transaction.fromHex.toString('hex'),
-      to: transaction.to,
-      toHex: transaction.toHex && transaction.toHex.toString('hex'),
-      value: transaction.value.toString(),
-      amount: transaction.amount.toString()
-    }))
+    return unavailable(this.ctx, 'COMPLETE_TOKEN_PROJECTION_UNAVAILABLE')
   }
 
   async utxo() {
@@ -233,43 +200,9 @@ class AddressController extends Controller {
   }
 
   async qrc20BalanceHistory() {
-    const {Address} = this.app.qtuminfo.lib
-    let {ctx} = this
-    let tokenAddress = null
-    if (ctx.state.token) {
-      if (ctx.state.token.type === 'qrc20') {
-        tokenAddress = ctx.state.token.contractAddress
-      } else {
-        ctx.body = {
-          totalCount: 0,
-          transactions: []
-        }
-        return
-      }
-    }
-    let hexAddresses = ctx.state.address.rawAddresses
-      .filter(address => address.type === Address.PAY_TO_PUBLIC_KEY_HASH)
-      .map(address => address.data)
-    let {totalCount, transactions} = await ctx.service.drc20.getQRC20BalanceHistory(hexAddresses, tokenAddress)
-    ctx.body = {
-      totalCount,
-      transactions: transactions.map(tx => ({
-        id: tx.id.toString('hex'),
-        blockHash: tx.block.hash.toString('hex'),
-        blockHeight: tx.block.height,
-        timestamp: tx.block.timestamp,
-        tokens: tx.tokens.map(item => ({
-          address: item.addressHex.toString('hex'),
-          addressHex: item.addressHex.toString('hex'),
-          name: item.name,
-          symbol: item.symbol,
-          decimals: item.decimals,
-          amount: item.amount.toString(),
-          balance: item.balance.toString()
-        }))
-      }))
-    }
+    return unavailable(this.ctx, 'COMPLETE_TOKEN_PROJECTION_UNAVAILABLE')
   }
+
 }
 
 module.exports = AddressController

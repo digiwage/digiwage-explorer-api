@@ -1,37 +1,54 @@
-module.exports = ({defaultPageSize = 100} = {}) => async function pagination(ctx, next) {
-  if (!['GET', 'POST'].includes(ctx.method)) {
-    return await next()
+const MAX_LIMIT = 100
+const MAX_OFFSET = 100000
+
+function integer(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : NaN
   }
-  let object = {GET: ctx.query, POST: ctx.request.body}[ctx.method]
+  return typeof value === 'string' && /^\d{1,16}$/.test(value) ? Number(value) : NaN
+}
+
+module.exports = ({defaultPageSize = MAX_LIMIT} = {}) => async function pagination(ctx, next) {
+  if (!['GET', 'POST'].includes(ctx.method)) return next()
+
+  const input = ctx.method === 'GET' ? ctx.query : ctx.request.body
+  const object = input && typeof input === 'object' && !Array.isArray(input) ? input : {}
+  const has = key => Object.prototype.hasOwnProperty.call(object, key)
+  const aliases = [
+    ['limit', 'offset'],
+    ['pageSize', 'pageIndex'],
+    ['pageSize', 'page'],
+    ['from', 'to']
+  ]
+  const groups = aliases.filter(([first, second]) => has(first) && has(second))
+  const incomplete = aliases.flat().some(key => has(key) && !groups.some(group => group.includes(key)))
   let limit = defaultPageSize
   let offset = 0
-  let reversed
-  if ('limit' in object && 'offset' in object) {
-    limit = Number.parseInt(object.limit)
-    offset = Number.parseInt(object.offset)
+  if (groups.length === 1) {
+    const [first, second] = groups[0]
+    const left = integer(object[first])
+    const right = integer(object[second])
+    if (first === 'from') {
+      limit = right - left + 1
+      offset = left
+    } else {
+      limit = left
+      offset = first === 'pageSize' ? left * right : right
+    }
   }
-  if ('pageSize' in object && 'pageIndex' in object) {
-    let pageSize = Number.parseInt(object.pageSize)
-    let pageIndex = Number.parseInt(object.pageIndex)
-    limit = pageSize
-    offset = pageSize * pageIndex
+
+  if (incomplete || groups.length > 1 || !Number.isSafeInteger(limit) ||
+      limit < 1 || limit > MAX_LIMIT || !Number.isSafeInteger(offset) ||
+      offset < 0 || offset > MAX_OFFSET) {
+    if (/^\/drc20\/(?:[^/]+\/)?txs\/?$/.test(ctx.path || '')) {
+      ctx.status = 400
+      ctx.body = {error: 'TOKEN_EVENT_PAGINATION_LIMIT'}
+      return
+    }
+    ctx.throw(400, 'Invalid pagination')
   }
-  if ('pageSize' in object && 'page' in object) {
-    let pageSize = Number.parseInt(object.pageSize)
-    let pageIndex = Number.parseInt(object.page)
-    limit = pageSize
-    offset = pageSize * pageIndex
-  }
-  if ('from' in object && 'to' in object) {
-    let from = Number.parseInt(object.from)
-    let to = Number.parseInt(object.to)
-    limit = to - from + 1
-    offset = from
-  }
-  ctx.assert(limit > 0 && offset >= 0, 400)
-  if ('reversed' in object) {
-    reversed = ![false, 'false', 0, '0'].includes(object.reversed)
-  }
+
+  const reversed = has('reversed') ? ![false, 'false', 0, '0'].includes(object.reversed) : undefined
   ctx.state.pagination = {limit, offset, reversed}
   await next()
 }

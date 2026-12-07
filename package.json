@@ -3,26 +3,29 @@
   "private": true,
   "scripts": {
     "prepare-runtime": "node scripts/prepare-runtime.js",
-    "start": "npm run prepare-runtime && egg-scripts start --title=qtuminfo-api --sticky --daemon",
+    "start": "npm run prepare-runtime && egg-scripts start --title=qtuminfo-api --workers=1 --daemon",
     "stop": "egg-scripts stop --title=qtuminfo-api",
-    "dev": "egg-bin dev",
     "lint": "eslint --ext .js app config"
   },
   "dependencies": {
-    "egg": "^2.23.0",
-    "egg-cors": "^2.2.0",
-    "egg-redis": "^2.4.0",
-    "egg-scripts": "^2.11.0",
-    "egg-sequelize": "^5.2.0",
-    "egg-socket.io": "^4.1.5",
-    "ioredis": "^4.14.1",
-    "koa-ratelimit": "^4.2.0",
-    "mysql2": "^1.7.0",
-    "socket.io-client": "^2.3.0"
+    "egg": "3.34.0",
+    "egg-scripts": "3.1.0",
+    "egg-sequelize": "6.0.0",
+    "ioredis": "5.11.1",
+    "mysql2": "3.24.6",
+    "socket.io-client": "4.8.4",
+    "socket.io": "4.8.4"
   },
   "devDependencies": {
     "babel-eslint": "^10.0.3",
-    "egg-bin": "^4.13.1",
     "eslint": "^6.4.0"
+  },
+  "overrides": {
+    "egg-sequelize": {
+      "sequelize": "6.37.8"
+    },
+    "egg": {
+      "urllib-next": "npm:urllib@4.9.2"
+    }
   }
 }
