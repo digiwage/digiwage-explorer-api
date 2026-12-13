@@ -22,12 +22,12 @@ class WRC20Service extends Service {
       FROM (
         SELECT contract_address, holders, transactions FROM wrc20_statistics
         WHERE transactions > 0
-        ORDER BY transactions DESC
+        ORDER BY transactions DESC, contract_address ASC
         LIMIT ${offset}, ${limit}
       ) list
       INNER JOIN wrc20 USING (contract_address)
       INNER JOIN contract ON contract.address = list.contract_address
-      ORDER BY transactions DESC
+      ORDER BY transactions DESC, list.contract_address ASC
     `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
 
     return {

@@ -52,13 +52,25 @@ module.exports = app => {
     app.messenger.sendToAgent('blockchain-info')
   })
 
-  app.messenger.on('update-richlist', async () => {
+  // One bounded maintenance lane per API worker. Duplicate ticks coalesce;
+  // foreground requests keep the existing database pool and admission cap.
+  const maintenancePending = new Set()
+  let maintenanceTail = Promise.resolve()
+  const background = (name, task) => app.messenger.on(name, () => {
+    if (maintenancePending.has(name)) return
+    maintenancePending.add(name)
+    maintenanceTail = maintenanceTail.then(task).catch(err => {
+      app.logger.error('Explorer maintenance failed: ' + name, err)
+    }).finally(() => maintenancePending.delete(name))
+  })
+
+  background('update-richlist', async () => {
     if (app.config.disableTableUpdates || process.env.DWE_PRIVATE_DEPLOYMENT === '1') return
     let ctx = app.createAnonymousContext()
     await ctx.service.balance.updateRichList()
   })
 
-  app.messenger.on('update-wrc20-statistics', async () => {
+  background('update-wrc20-statistics', async () => {
     if (app.config.disableTableUpdates) return
     let ctx = app.createAnonymousContext()
     await ctx.service.wrc20.updateWRC20Statistics()
@@ -68,20 +80,20 @@ module.exports = app => {
   // recomputed by the unbounded queries below.
   const indexedStatistics = async ctx => await ctx.service.statistics.getIndexedDays() != null
 
-  app.messenger.on('update-daily-transactions', async () => {
+  background('update-daily-transactions', async () => {
     let ctx = app.createAnonymousContext()
     if (await indexedStatistics(ctx)) return
     let dailyTransactions = await ctx.service.statistics.getDailyTransactions()
     await app.redis.hset(app.name, 'daily-transactions', JSON.stringify(dailyTransactions))
   })
 
-  app.messenger.on('update-block-interval', async () => {
+  background('update-block-interval', async () => {
     let ctx = app.createAnonymousContext()
-    let blockInterval = await ctx.service.statistics.getBlockIntervalStatistics()
+    let blockInterval = await ctx.service.statistics.getBlockIntervalStatistics(true)
     await app.redis.hset(app.name, 'block-interval', JSON.stringify(blockInterval))
   })
 
-  app.messenger.on('update-address-growth', async () => {
+  background('update-address-growth', async () => {
     let ctx = app.createAnonymousContext()
     if (await indexedStatistics(ctx)) return
     let addressGrowth = await ctx.service.statistics.getAddressGrowth()
@@ -96,7 +108,7 @@ module.exports = app => {
     'daily-delegations': 'getDailyDelegations',
     'balance-distribution': 'getBalanceDistribution'
   }
-  app.messenger.on('update-chart-statistics', async () => {
+  background('update-chart-statistics', async () => {
     let ctx = app.createAnonymousContext()
     try {
       await ctx.service.statistics.updateDailyStatistics()

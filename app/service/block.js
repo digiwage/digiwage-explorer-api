@@ -1,4 +1,6 @@
+/* global AbortSignal: readonly */
 const {Service} = require('egg')
+const aggregate = require('../lib/canonical-aggregate')
 
 class BlockService extends Service {
   async getBlock(arg) {
@@ -152,6 +154,11 @@ class BlockService extends Service {
   }
 
   async getRawBlock(arg) {
+    if (this.app.config.rawBlockFromCore !== true) return this.getIndexedRawBlock(arg)
+    return this.getCoreRawBlock(arg)
+  }
+
+  async getIndexedRawBlock(arg) {
     const {Header, Transaction} = this.ctx.model
     const {Header: RawHeader, Block: RawBlock} = this.app.chainlib.lib
     let filter
@@ -191,16 +198,55 @@ class BlockService extends Service {
     })
   }
 
+  async getCoreRawBlock(arg) {
+    const {Header} = this.ctx.model
+    let filter = null
+    if (Number.isInteger(arg) && arg >= 0) {
+      filter = {height: arg}
+    } else if (Buffer.isBuffer(arg) && arg.length === 32) {
+      filter = {hash: arg}
+    }
+    if (!filter) return null
+    const block = await Header.findOne({where: filter, attributes: ['height', 'hash'], transaction: this.ctx.state.transaction})
+    if (!block) return null
+    const hash = block.hash.toString('hex')
+    const height = block.height
+    this.ctx.assert(/^[a-f0-9]{64}$/.test(hash) && Number.isSafeInteger(height) && height >= 0, 503, 'Invalid indexed block anchor')
+    this.ctx.assert(height <= this.app.blockchainInfo.tip.height, 404)
+    const client = new this.app.chainlib.rpc(this.app.config.indexer.rpc)
+    // The existing transport supports request options, including AbortSignal.
+    // Only fixed read-only methods and indexed canonical block identifiers are used.
+    client.httpOptions = {signal: AbortSignal.timeout(10000)}
+    const read = (method, params, id) => client.rpc({jsonrpc: '2.0', method, params, id})
+    let before, hex, after
+    try {
+      before = await read('getblockhash', [height], 1)
+      if (before === hash) {
+        hex = await read('getblock', [hash, 0], 2)
+        after = await read('getblockhash', [height], 3)
+      }
+    } catch (_) {
+      this.ctx.throw(503, 'Canonical raw block unavailable')
+    }
+    this.ctx.assert(before === hash && after === hash, 503, 'Canonical block anchor changed')
+    this.ctx.assert(typeof hex === 'string' && hex.length > 0 && hex.length <= 8 * 1024 * 1024 && hex.length % 2 === 0 && /^[0-9a-f]+$/i.test(hex), 503, 'Invalid Core block serialization')
+    return Buffer.from(hex, 'hex')
+  }
+
   async listBlocks(dateFilter) {
     const db = this.ctx.model
     const {sql} = this.ctx.helper
+    const tipHeight = this.app.blockchainInfo.tip.height
     let dateFilterString = ''
     if (dateFilter) {
       dateFilterString = sql`AND timestamp BETWEEN ${dateFilter.min} AND ${dateFilter.max - 1}`
     }
-    let [{totalCount}] = await db.query(sql`
-      SELECT COUNT(*) AS totalCount FROM header WHERE height <= ${this.app.blockchainInfo.tip.height} ${{raw: dateFilterString}}
-    `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
+    let totalCount = dateFilter ? null : await aggregate.headerCount(this.ctx, tipHeight)
+    if (totalCount == null) {
+      [{totalCount}] = await db.query(sql`
+        SELECT COUNT(*) AS totalCount FROM header WHERE height <= ${tipHeight} ${{raw: dateFilterString}}
+      `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
+    }
     let blocks
     if (this.ctx.state.pagination) {
       let {limit, offset} = this.ctx.state.pagination
@@ -210,7 +256,7 @@ class BlockService extends Service {
           block.size AS size, address.string AS miner
         FROM (
           SELECT height FROM header
-          WHERE height <= ${this.app.blockchainInfo.tip.height} ${{raw: dateFilterString}}
+          WHERE height <= ${tipHeight} ${{raw: dateFilterString}}
           ORDER BY height DESC
           LIMIT ${offset}, ${limit}
         ) l, header, block, address
@@ -224,7 +270,7 @@ class BlockService extends Service {
           block.size AS size, address.string AS miner
         FROM (
           SELECT height FROM header
-          WHERE height <= ${this.app.blockchainInfo.tip.height} ${{raw: dateFilterString}}
+          WHERE height <= ${tipHeight} ${{raw: dateFilterString}}
           ORDER BY height DESC
         ) l, header, block, address
         WHERE l.height = header.height AND l.height = block.height AND address._id = block.miner_id
@@ -373,6 +419,10 @@ class BlockService extends Service {
       fromBlockHeight = Math.max(tip - lastNBlocks + 1, fromBlock)
     }
     let {limit, offset} = this.ctx.state.pagination
+    if (lastNBlocks == null) {
+      const page = await aggregate.minerPage(this.ctx, fromBlockHeight, offset, limit)
+      if (page != null) return page
+    }
     let totalCount = await Block.count({
       where: {height: {[$gte]: fromBlockHeight}},
       distinct: true,
@@ -384,12 +434,12 @@ class BlockService extends Service {
         SELECT miner_id, COUNT(*) AS blocks FROM block
         WHERE height >= ${fromBlockHeight}
         GROUP BY miner_id
-        ORDER BY blocks DESC
+        ORDER BY blocks DESC, miner_id ASC
         LIMIT ${offset}, ${limit}
       ) list
       INNER JOIN address ON address._id = list.miner_id
       LEFT JOIN rich_list ON rich_list.address_id = address._id
-      ORDER BY blocks DESC
+      ORDER BY blocks DESC, list.miner_id ASC
     `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
     return {
       totalCount,

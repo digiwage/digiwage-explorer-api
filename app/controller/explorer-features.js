@@ -11,7 +11,7 @@ function params(raw,allowed){
   const at=part.indexOf('=');if(at<1)throw new Error('INVALID_PARAMETERS')
   const decode=s=>decodeURIComponent(s.replace(/\+/g,' '))
   const k=decode(part.slice(0,at)),v=decode(part.slice(at+1))
-  if(!allowed.includes(k)||Object.hasOwn(out,k)||!v||/[\x00-\x1f\x7f]/.test(v))throw new Error('INVALID_PARAMETERS')
+  if(!allowed.includes(k)||Object.hasOwn(out,k)||!v||Array.from(v).some(c => c.charCodeAt(0) <= 31 || c.charCodeAt(0) === 127))throw new Error('INVALID_PARAMETERS')
   out[k]=v
  }
  return out
@@ -46,7 +46,11 @@ class ExplorerFeatures extends Controller{
  })}
  async contracts(){return this.snapshot(['page','type'],async(p,t,q)=>{
   const offset=page(p)*25,types={all:null,evm:'evm',x86:'x86',wrc20:'wrc20',wrc721:'wrc721',dgp:'dgp'},key=p.type||'all';if(!Object.hasOwn(types,key))throw new Error('INVALID_PARAMETERS')
-  const filter=key==='all'?'':(['evm','x86'].includes(key)?' WHERE vm=?':' WHERE type=?'),args=key==='all'?[]:[types[key]]
+  let filter = ''
+   if (key !== 'all') {
+     filter = ['evm', 'x86'].includes(key) ? ' WHERE vm=?' : ' WHERE type=?'
+   }
+   const args = key === 'all' ? [] : [types[key]]
   const rows=await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ LOWER(HEX(address)) address,address_string addressString,vm,type,LOWER(HEX(bytecode_sha256sum)) codeHash FROM contract${filter} ORDER BY address LIMIT 26 OFFSET ?`,[...args,offset]);return {coverage:'INDEXED_CONTRACT_CATALOG_UNVERIFIED_INTERFACES',page:page(p),hasMore:rows.length>25,rows:rows.slice(0,25)}
  })}
  async logs(){return this.snapshot(['from','to','page','contract','topic1','topic2','topic3','topic4'],async(p,t,q)=>{
@@ -92,13 +96,24 @@ class ExplorerFeatures extends Controller{
   if(kind==='fungible'){
    const r=await require('../lib/historical-token-evidence').latest(q,t,contract)
    const rec=r?.records[0]
-   if(rec){const rows=Object.entries(rec.balances).sort((a,b)=>BigInt(a[1])===BigInt(b[1])?a[0].localeCompare(b[0]):BigInt(a[1])>BigInt(b[1])?-1:1).map(([account,balance])=>({account,balance}));proof={height:r.height,blockHash:r.hash,coverage:'VERIFIED_BALANCE_SAMPLES_NOT_COMPLETE',name:rec.name,symbol:rec.symbol,decimals:rec.decimals,totalSupply:rec.supply,rows,total:rows.length,currentCheckpoint:r.height===t.height&&r.hash===t.hash}}
+   if(rec){const rows=Object.entries(rec.balances).sort((a, b) => {
+      const left = BigInt(a[1])
+      const right = BigInt(b[1])
+      if (left === right) return a[0].localeCompare(b[0])
+      return left > right ? -1 : 1
+    }).map(([account,balance])=>({account,balance}));proof={height:r.height,blockHash:r.hash,coverage:'VERIFIED_BALANCE_SAMPLES_NOT_COMPLETE',name:rec.name,symbol:rec.symbol,decimals:rec.decimals,totalSupply:rec.supply,rows,total:rows.length,currentCheckpoint:r.height===t.height&&r.hash===t.hash}}
   }else if(process.env.DWE_TOKEN_EVENT_LEDGER==='1'){
    const [r]=await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ j.ordinal,j.request_body request,j.response_body response,LOWER(HEX(j.request_hash)) requestDigest,LOWER(HEX(j.response_hash)) responseDigest,LOWER(HEX(h.hash_state_root)) stateRoot,LOWER(HEX(h.hash_utxo_root)) utxoRoot,LOWER(HEX(g.bytecode_sha256sum)) code FROM dwe_token_job j JOIN dwe_journal_cursor c ON c.id=1 AND c.ordinal=j.ordinal AND c.height=j.height AND c.block_hash=j.block_hash JOIN header h ON h.height=j.height AND h.hash=j.block_hash JOIN contract g ON g.address=UNHEX(?) JOIN contract_code k ON k.sha256sum=g.bytecode_sha256sum AND UNHEX(SHA2(k.code,256))=g.bytecode_sha256sum WHERE j.status='COMPLETE' AND OCTET_LENGTH(j.request_body)<=16777216 AND OCTET_LENGTH(j.response_body)<=16777216`,[contract])
    const p=require('../lib/nft-inventory-proof').readProof(r,t,contract)
    if(p)proof={...p,height:t.height,blockHash:t.hash,total:p.rows.length,currentCheckpoint:true}
   }
-  return {coverage:'TOKEN_EVENT_PROJECTION_AND_SEPARATE_GETTER_EVIDENCE',contract,kind,page:page(p),eventStatus:derived.status,eventTotal:persistent?persistent.total:derived.status==='EVENT_DERIVED_NOT_GETTER_VERIFIED'?derived.rows.length:null,hasMore:(persistent?persistent.hasMore:derived.rows.length>offset+25)||(proof?.rows.length||0)>offset+25,rows:persistent?derived.rows:derived.rows.slice(offset,offset+25),projectionSource:persistent?'PERSISTENT_EVENT_LEDGER':'BOUNDED_EVENT_REPLAY',proof:proof?{...proof,rows:proof.rows.slice(offset,offset+25)}:null,completeHolderProjection:false}
+   let eventTotal = null
+   if (persistent) {
+     eventTotal = persistent.total
+   } else if (derived.status === 'EVENT_DERIVED_NOT_GETTER_VERIFIED') {
+     eventTotal = derived.rows.length
+   }
+  return {coverage:'TOKEN_EVENT_PROJECTION_AND_SEPARATE_GETTER_EVIDENCE',contract,kind,page:page(p),eventStatus:derived.status,eventTotal,hasMore:(persistent?persistent.hasMore:derived.rows.length>offset+25)||(proof?.rows.length||0)>offset+25,rows:persistent?derived.rows:derived.rows.slice(offset,offset+25),projectionSource:persistent?'PERSISTENT_EVENT_LEDGER':'BOUNDED_EVENT_REPLAY',proof:proof?{...proof,rows:proof.rows.slice(offset,offset+25)}:null,completeHolderProjection:false}
  })}
  async walletInventory(){return this.snapshot(['account','kind','page'],async(p,t,q)=>{
   const kind=p.kind||'fungible';if(!['fungible','nft'].includes(kind))throw new Error('INVALID_PARAMETERS')

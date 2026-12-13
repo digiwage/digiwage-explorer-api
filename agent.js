@@ -36,10 +36,15 @@ module.exports = function(agent) {
   agent.beforeClose(() => { if (socket) socket.close() })
 
   let lastTipHash = Buffer.alloc(0)
+  const richListIntervalMs = 15 * 60 * 1000
+  let lastRichListDispatch = Date.now()
   function updateStatistics() {
     if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') return
     if (tip && Buffer.compare(lastTipHash, tip.hash) !== 0) {
-      agent.messenger.sendRandom('update-richlist')
+      if (Date.now() - lastRichListDispatch >= richListIntervalMs) {
+        agent.messenger.sendRandom('update-richlist')
+        lastRichListDispatch = Date.now()
+      }
       agent.messenger.sendRandom('update-wrc20-statistics')
       agent.messenger.sendRandom('update-daily-transactions')
       agent.messenger.sendRandom('update-block-interval')

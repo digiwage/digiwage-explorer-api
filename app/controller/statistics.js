@@ -1,4 +1,5 @@
 const {Controller} = require('egg')
+const aggregate = require('../lib/canonical-aggregate')
 
 class StatisticsController extends Controller {
   async dailyTransactions() {
@@ -22,8 +23,11 @@ class StatisticsController extends Controller {
 
   async blockInterval() {
     const {app, ctx} = this
-    let blockInterval = JSON.parse(await app.redis.hget(app.name, 'block-interval') || '[]')
-    ctx.body = blockInterval
+    if (aggregate.enabled(app)) {
+      ctx.body = await ctx.service.statistics.getBlockIntervalStatistics()
+    } else {
+      ctx.body = JSON.parse(await app.redis.hget(app.name, 'block-interval') || '[]')
+    }
   }
 
   // Precomputed chart statistics (see app.js update-chart-statistics)

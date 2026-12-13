@@ -7,7 +7,7 @@ const padded=a=>'0'.repeat(24)+a
 async function ready(q,t){
  if(process.env.DWE_TOKEN_INVENTORY_LEDGER!=='1'||process.env.DWE_TOKEN_EVENT_LEDGER!=='1')return false
  const [r]=await q(`SELECT i.height,LOWER(HEX(i.block_hash)) hash FROM dwe_token_inventory_cursor i JOIN dwe_journal_cursor j ON j.id=i.id AND j.ordinal=i.ordinal AND j.height=i.height AND j.block_hash=i.block_hash JOIN dwe_token_event_cursor e ON e.id=i.id AND e.ordinal=i.ordinal AND e.height=i.height AND e.block_hash=i.block_hash WHERE i.id=1 AND i.complete=1 AND e.complete=1`)
- return !!r&&Number(r.height)===Number(t.height)&&r.hash===t.hash
+ return Boolean(r) && Number(r.height)===Number(t.height)&&r.hash===t.hash
 }
 function decode(row,kind){
  assert(hex(row.item,64)&&hex(row.value,64),'HOLD_INVENTORY_WORD')

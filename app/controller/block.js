@@ -76,7 +76,8 @@ class BlockController extends Controller {
     }
     let block = await ctx.service.block.getRawBlock(arg)
     ctx.assert(block, 404)
-    ctx.body = block.toBuffer().toString('hex')
+    ctx.type = 'text/plain'
+    ctx.body = (Buffer.isBuffer(block) ? block : block.toBuffer()).toString('hex')
   }
 
   async list() {

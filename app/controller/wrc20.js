@@ -117,7 +117,8 @@ class WRC20Controller extends Controller {
       const {offset,limit}=ctx.state.pagination
       const holders=token.balances.filter(row=>BigInt(row.balance)>0n).sort((a,b)=>{
         const left=BigInt(a.balance),right=BigInt(b.balance)
-        return left===right?a.account.localeCompare(b.account):left>right?-1:1
+        if (left === right) return a.account.localeCompare(b.account)
+         return left > right ? -1 : 1
       })
       ctx.body={
         height:token.height,blockHash:token.blockHash,coverage:'CHECKPOINT_VERIFIED_ADDRESSES_ONLY',

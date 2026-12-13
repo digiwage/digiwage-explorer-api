@@ -1,4 +1,11 @@
 const {Service} = require('egg')
+const aggregate = require('../lib/canonical-aggregate')
+
+async function serialQueries(tasks) {
+  const rows = []
+  for (const task of tasks) rows.push(await task())
+  return rows
+}
 
 const DAY = 86400
 // a day is stored for good once the tip is this far past its end (reorgs)
@@ -28,18 +35,21 @@ class StatisticsService extends Service {
     }))
   }
 
-  async getBlockIntervalStatistics() {
+  async getBlockIntervalStatistics(allowRebuild = false) {
     const db = this.ctx.model
     const {sql} = this.ctx.helper
+    const tip = this.app.blockchainInfo.tip.height
+    const fast = await aggregate.intervalRows(this.ctx, tip, allowRebuild)
+    if (fast != null) return fast
     let result = await db.query(sql`
-      SELECT header.timestamp - prev_header.timestamp AS blockInterval, COUNT(*) AS count FROM header
+      SELECT CAST(header.timestamp AS SIGNED) - CAST(prev_header.timestamp AS SIGNED) AS blockInterval, COUNT(*) AS count FROM header
       INNER JOIN header prev_header ON prev_header.height = header.height - 1
-      WHERE header.height > 5001
+      WHERE header.height > 5001 AND header.height <= ${tip}
       GROUP BY blockInterval
       ORDER BY blockInterval ASC
     `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction})
-    let total = this.app.blockchainInfo.tip.height - 5001
-    return result.map(({blockInterval, count}) => ({interval: blockInterval, count, percentage: count / total}))
+    const total = result.reduce((sum, row) => sum + Number(row.count), 0)
+    return result.map(({blockInterval, count}) => ({interval: Number(blockInterval), count: Number(count), percentage: total ? Number(count) / total : 0}))
   }
 
   async getAddressGrowth() {
@@ -137,8 +147,8 @@ class StatisticsService extends Service {
     let inDay = column => ({raw: sql`${{raw: column}} >= ${start} AND ${{raw: column}} < ${end}`})
     // coinbase, and coinstake of proof-of-stake blocks
     let isReward = {raw: sql`(tx.index_in_block = 0 OR (tx.index_in_block = 1 AND tx.block_height > ${lastPoW}))`}
-    let [blocks, outputs, inputs, receipts, created, active, transfers, txs] = await Promise.all([
-      query(sql`
+    let [blocks, outputs, inputs, receipts, created, active, transfers, txs] = await serialQueries([
+      () => query(sql`
         SELECT
           FLOOR(header.timestamp / ${DAY}) AS day, COUNT(*) AS blocks, SUM(block.size) AS size,
           SUM(block.contract_transactions_count) AS contractTransactions,
@@ -152,7 +162,7 @@ class StatisticsService extends Service {
         WHERE header.height BETWEEN ${low} AND ${high} AND ${inDay('header.timestamp')}
         GROUP BY day
       `),
-      query(sql`
+      () => query(sql`
         SELECT
           FLOOR(header.timestamp / ${DAY}) AS day, SUM(output.value) AS total,
           SUM(IF(${isReward} AND refund.refund_id IS NULL, output.value, 0)) AS reward,
@@ -164,7 +174,7 @@ class StatisticsService extends Service {
         WHERE output.block_height BETWEEN ${low} AND ${high} AND ${inDay('header.timestamp')}
         GROUP BY day
       `),
-      query(sql`
+      () => query(sql`
         SELECT
           FLOOR(header.timestamp / ${DAY}) AS day, SUM(input.value) AS total,
           SUM(IF(${isReward}, input.value, 0)) AS reward
@@ -174,7 +184,7 @@ class StatisticsService extends Service {
         WHERE input.block_height BETWEEN ${low} AND ${high} AND ${inDay('header.timestamp')}
         GROUP BY day
       `),
-      query(sql`
+      () => query(sql`
         SELECT
           FLOOR(header.timestamp / ${DAY}) AS day, COUNT(*) AS calls,
           SUM(receipt.excepted != 'None') AS failed, SUM(receipt.gas_used) AS gasUsed
@@ -183,7 +193,7 @@ class StatisticsService extends Service {
         WHERE receipt.block_height BETWEEN ${low} AND ${high} AND ${inDay('header.timestamp')}
         GROUP BY day
       `),
-      query(sql`
+      () => query(sql`
         SELECT
           FLOOR(header.timestamp / ${DAY}) AS day,
           COUNT(DISTINCT IF(address.type < ${Address.parseType('contract')}, address._id, NULL)) AS addresses,
@@ -196,7 +206,7 @@ class StatisticsService extends Service {
         WHERE address.create_height BETWEEN ${low} AND ${high} AND ${inDay('header.timestamp')}
         GROUP BY day
       `),
-      query(sql`
+      () => query(sql`
         SELECT FLOOR(header.timestamp / ${DAY}) AS day, COUNT(DISTINCT list.address_id) AS addresses
         FROM (
           SELECT block_height, address_id FROM transaction_output
@@ -209,7 +219,7 @@ class StatisticsService extends Service {
         WHERE ${inDay('header.timestamp')}
         GROUP BY day
       `),
-      query(sql`
+      () => query(sql`
         SELECT
           FLOOR(header.timestamp / ${DAY}) AS day,
           SUM(contract.type = 'wrc20' AND log.topic3 IS NOT NULL AND log.topic4 IS NULL) AS wrc20,
@@ -222,7 +232,7 @@ class StatisticsService extends Service {
         GROUP BY day
       `),
       // every transaction, coinbase and coinstake included
-      query(sql`
+      () => query(sql`
         SELECT FLOOR(header.timestamp / ${DAY}) AS day, COUNT(*) AS transactions
         FROM transaction tx
         INNER JOIN header ON header.height = tx.block_height
@@ -321,7 +331,24 @@ class StatisticsService extends Service {
   // metrics it does not have (difficulty, gas refunds, contract call counts,
   // new WRC20/WRC721 tokens, WRC20/WRC721 transfer split) from the
   // incremental store. Without statistics_daily, the incremental store alone.
+  // Shared only for read-only statistics calculations with no request-specific
+  // parameters or transaction; discard the promise on success or failure.
+  singleFlight(key, work) {
+    if (this.ctx.state?.transaction) return Promise.resolve().then(work)
+    const pending = this.app.explorerStatisticsPending || (this.app.explorerStatisticsPending = new Map())
+    if (pending.has(key)) return pending.get(key)
+    const promise = Promise.resolve().then(work).finally(() => {
+      if (pending.get(key) === promise) pending.delete(key)
+    })
+    pending.set(key, promise)
+    return promise
+  }
+
   async getDays() {
+    return this.singleFlight('days', () => this.computeDaysView())
+  }
+
+  async computeDaysView() {
     let [stored, indexed] = await Promise.all([this.getDailyStatistics(), this.getIndexedDays()])
     let normalized = stored.map(day => ({
       ...day,
@@ -360,14 +387,14 @@ class StatisticsService extends Service {
     const {schema} = this.ctx.service
     const query = text => db.query(text, {type: db.QueryTypes.SELECT})
     let [transfers, contracts, receipts, headers] = await Promise.all([
-      schema.has('token_transfer') ? query(sql`
+      (await schema.has('token_transfer')) ? query(sql`
         SELECT d.timestamp AS timestamp, SUM(t.standard = 'wrc20') AS wrc20, SUM(t.standard = 'wrc721') AS wrc721
         FROM statistics_daily d
         INNER JOIN token_transfer t ON t.block_height BETWEEN d.first_height AND d.last_height
         WHERE d.timestamp IN ${timestamps}
         GROUP BY d.timestamp
       `) : [],
-      schema.has('contract', 'create_height') ? query(sql`
+      (await schema.has('contract', 'create_height')) ? query(sql`
         SELECT d.timestamp AS timestamp, SUM(c.type = 'wrc20') AS wrc20, SUM(c.type = 'wrc721') AS wrc721
         FROM statistics_daily d
         INNER JOIN contract c ON c.create_height BETWEEN d.first_height AND d.last_height
@@ -507,6 +534,10 @@ class StatisticsService extends Service {
   }
 
   async getSummary() {
+    return this.singleFlight('summary', () => this.computeSummary())
+  }
+
+  async computeSummary() {
     const key = `${this.app.name}:stats-summary`
     let cached = await this.app.redis.get(key)
     if (cached) {

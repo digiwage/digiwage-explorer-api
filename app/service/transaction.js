@@ -1,4 +1,5 @@
 const {Service} = require('egg')
+const aggregate = require('../lib/canonical-aggregate')
 
 class TransactionService extends Service {
   async getTransaction(id) {
@@ -481,7 +482,8 @@ class TransactionService extends Service {
     const {Transaction} = db
     const {sql} = this.ctx.helper
     let {limit, offset} = this.ctx.state.pagination
-    let totalCount = await Transaction.count({transaction: this.ctx.state.transaction}) - (
+    let aggregateCount = await aggregate.txCount(this.ctx)
+    let totalCount = (aggregateCount == null ? await Transaction.count({transaction: this.ctx.state.transaction}) : aggregateCount) - (
       this.app.chain.lastPoWBlockHeight === Infinity ? 1 : this.app.chain.lastPoWBlockHeight + 1
     )
     let list = await db.query(sql`
