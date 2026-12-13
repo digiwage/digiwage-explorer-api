@@ -497,6 +497,7 @@ class AddressService extends Service {
     const {Address, Transaction, TransactionOutput} = this.ctx.model
     const {in: $in, gt: $gt} = this.app.Sequelize.Op
     const blockHeight = this.app.blockchainInfo.tip.height
+    const maturity = await this.ctx.service.balance.getGeneratedOutputMaturity()
     let utxos = await TransactionOutput.findAll({
       where: {
         addressId: {[$in]: ids},
@@ -527,6 +528,9 @@ class AddressService extends Service {
       address: utxo.address.string,
       value: utxo.value,
       isStake: utxo.isStake,
+      isImmature: maturity == null || utxo.blockHeight === 0xffffffff ||
+        utxo.blockHeight < 1 || utxo.blockHeight > blockHeight ? null :
+        Boolean(utxo.isStake && blockHeight - utxo.blockHeight + 1 <= maturity),
       blockHeight: utxo.blockHeight,
       confirmations: utxo.blockHeight === 0xffffffff ? 0 : blockHeight - utxo.blockHeight + 1
     }))

@@ -280,6 +280,7 @@ class AddressController extends Controller {
       address: utxo.address,
       value: utxo.value.toString(),
       isStake: utxo.isStake,
+      isImmature: utxo.isImmature,
       blockHeight: utxo.blockHeight,
       confirmations: utxo.confirmations
     }))

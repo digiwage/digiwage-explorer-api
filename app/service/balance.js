@@ -64,13 +64,41 @@ class BalanceService extends Service {
     return BigInt(result || 0)
   }
 
+  // The two DigiWage networks have different generated-output maturity.
+  // The historical test network shares the mainnet genesis, so require the
+  // accepted mainnet fork anchor as well. Leave other networks unchanged.
+  getGeneratedOutputMaturity() {
+    if (!this.ctx.state.generatedOutputMaturity) {
+      const db = this.ctx.model
+      this.ctx.state.generatedOutputMaturity = db.query(`
+        SELECT height, LOWER(HEX(hash)) AS hash FROM header
+        WHERE height IN (0, 3580000)
+      `, {type: db.QueryTypes.SELECT, transaction: this.ctx.state.transaction}).then(rows => {
+        const hashes = new Map(rows.map(row => [Number(row.height), row.hash]))
+        if (hashes.get(0) === '000009f854e700ab62642c7d3e94be65a1d8c112384f5edfb4b2b3fa3fecaef6' &&
+            hashes.get(3580000) === '7a13972e703bfb62607da96e12793e7e328e6b36c4a9adac86da407d6cf7aa80') return 100
+        if (hashes.get(0) === '000009c2139d4224dcf7e8c8bfd4199a6ab46f29645587d718a19c1bde7e76fc') return 10
+        return null
+      })
+    }
+    return this.ctx.state.generatedOutputMaturity
+  }
+
   async getStakingBalance(ids) {
+    if (!ids.length) return 0n
     const {TransactionOutput} = this.ctx.model
-    const {in: $in, gt: $gt} = this.app.Sequelize.Op
+    const {in: $in, gt: $gt, between: $between} = this.app.Sequelize.Op
+    const tip = this.app.blockchainInfo.tip.height
+    const maturity = await this.getGeneratedOutputMaturity()
+    if (!Number.isSafeInteger(tip) || tip < 0 || tip >= 0xffffffff) throw new Error('Invalid blockchain tip')
+    // Wallet maturity: generated outputs remain immature through M confirmations.
+    // This is not the 600-block minimum staking input depth.
+    const blockHeight = maturity == null ? {[$gt]: tip - 500} : {[$between]: [Math.max(1, tip - maturity + 1), tip]}
+    if (maturity != null && tip === 0) return 0n
     let result = await TransactionOutput.aggregate('value', 'SUM', {
       where: {
         addressId: {[$in]: ids},
-        blockHeight: {[$gt]: this.app.blockchainInfo.tip.height - 500},
+        blockHeight,
         inputHeight: null,
         isStake: true
       },
@@ -80,14 +108,26 @@ class BalanceService extends Service {
   }
 
   async getMatureBalance(ids) {
+    if (!ids.length) return 0n
     const {TransactionOutput} = this.ctx.model
-    const {in: $in, between: $between} = this.app.Sequelize.Op
+    const {in: $in, between: $between, lte: $lte, or: $or} = this.app.Sequelize.Op
+    const tip = this.app.blockchainInfo.tip.height
+    const maturity = await this.getGeneratedOutputMaturity()
+    if (!Number.isSafeInteger(tip) || tip < 0 || tip >= 0xffffffff) throw new Error('Invalid blockchain tip')
+    if (tip === 0) return 0n
+    const where = {
+      addressId: {[$in]: ids},
+      blockHeight: {[$between]: [1, maturity == null ? tip - 500 : tip]},
+      inputHeight: null
+    }
+    if (maturity != null) {
+      // Regular confirmed outputs do not have a generated-output maturity delay.
+      // Preserve the endpoint's P2PKH scope and exclude outputs spent in the
+      // indexed mempool. This is not a wallet spendability guarantee.
+      where[$or] = [{isStake: false}, {isStake: true, blockHeight: {[$lte]: tip - maturity}}]
+    }
     let result = await TransactionOutput.aggregate('value', 'SUM', {
-      where: {
-        addressId: {[$in]: ids},
-        blockHeight: {[$between]: [1, this.app.blockchainInfo.tip.height - 500]},
-        inputHeight: null
-      },
+      where,
       transaction: this.ctx.state.transaction
     })
     return BigInt(result || 0)
