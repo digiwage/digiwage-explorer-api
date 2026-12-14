@@ -7,11 +7,22 @@ module.exports = app => {
   const verificationLimit = middleware.routeLimit({name: 'verify', ...app.config.verification.ratelimit}, app)
   const exportLimit = middleware.routeLimit({name: 'export', ...app.config.csvExport.ratelimit}, app)
 
-  if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
-    router.get('/explorer-features/analytics', controller.explorerFeatures.analytics)
+  // Live mainnet uses the ordinary indexer, not the private checkpoint journal.
+  if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' || app.config.blockchain.chain === 'digiwage') {
     router.get('/explorer-features/contracts', controller.explorerFeatures.contracts)
     router.get('/explorer-features/logs', controller.explorerFeatures.logs)
     router.get('/explorer-features/token-events', controller.explorerFeatures.tokenEvents)
+  }
+  if (process.env.DWE_PRIVATE_DEPLOYMENT !== '1' && app.config.blockchain.chain === 'digiwage') {
+    router.get('/explorer-features/token-inventory', controller.explorerFeatures.tokenInventory)
+    router.get('/explorer-features/nft-owner', controller.explorerFeatures.indexedNftOwner)
+    router.get('/explorer-features/wallet-inventory', controller.explorerFeatures.walletInventory)
+    router.get('/explorer-features/analytics', controller.explorerFeatures.analytics)
+    router.get('/explorer-features/gas-usage', controller.explorerFeatures.gasUsage)
+    router.get('/explorer-features/address/:address/history', controller.explorerFeatures.addressHistory)
+  }
+  if (process.env.DWE_PRIVATE_DEPLOYMENT === '1') {
+    router.get('/explorer-features/analytics', controller.explorerFeatures.analytics)
     router.get('/explorer-features/token-inventory', controller.explorerFeatures.tokenInventory)
     router.get('/explorer-features/wallet-inventory', controller.explorerFeatures.walletInventory)
     router.get('/explorer-features/gas-usage', controller.explorerFeatures.gasUsage)

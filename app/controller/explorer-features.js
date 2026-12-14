@@ -65,7 +65,27 @@ class ExplorerFeatures extends Controller{
   if(kinds[kind]){filters.push('e.kind=?');args.push(kinds[kind])}
   for(const [key,col] of [['contract','contract_address'],['actor','actor'],['recipient','recipient']])if(p[key]!==undefined){filters.push(`e.${col}=UNHEX(?)`);args.push(hex(p[key],40))}
   if(p.account!==undefined){if(p.actor!==undefined||p.recipient!==undefined)throw new Error('INVALID_PARAMETERS');const a=hex(p.account,40);filters.push('(e.actor=UNHEX(?) OR e.recipient=UNHEX(?))');args.push(a,a)}
-  if(this.app.chain.name==='digiwage')return {coverage:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',from,to,page:page(p),hasMore:false,metadata:null,rows:[]}
+  if(this.app.chain.name==='digiwage'){
+   if(process.env.DWE_PRIVATE_DEPLOYMENT==='1')return {coverage:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',from,to,page:page(p),hasMore:false,metadata:null,rows:[]}
+   // The live indexer writes decoded receipt events to token_transfer and
+   // token_approval. Keep the journal path and its coverage rules separate.
+   const rows=await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ e.height,LOWER(HEX(b.hash)) blockHash,LOWER(HEX(tr.id)) transactionId,e.output_index outputIndex,e.log_index logIndex,LOWER(HEX(e.contract_address)) address,e.kind,LOWER(HEX(e.actor)) actor,LOWER(HEX(e.recipient)) recipient,LOWER(HEX(e.value)) value
+    FROM (
+     SELECT block_height height,transaction_id,index_in_block,output_index,log_index,contract_address,
+      CASE standard WHEN 'wrc20' THEN 1 WHEN 'wrc721' THEN 2 END kind,from_address actor,to_address recipient,
+      CASE standard WHEN 'wrc20' THEN value WHEN 'wrc721' THEN token_id END value
+     FROM token_transfer WHERE block_height BETWEEN ? AND ? AND standard IN ('wrc20','wrc721') AND batch_index=0
+     UNION ALL
+     SELECT block_height height,transaction_id,index_in_block,output_index,log_index,contract_address,
+      CASE type WHEN 'wrc20' THEN 3 WHEN 'wrc721' THEN 4 WHEN 'all' THEN 5 END kind,owner actor,spender recipient,
+      CASE type WHEN 'wrc721' THEN token_id ELSE value END value
+     FROM token_approval WHERE block_height BETWEEN ? AND ? AND type IN ('wrc20','wrc721','all')
+    ) e JOIN \`transaction\` tr ON tr._id=e.transaction_id AND tr.block_height=e.height AND tr.index_in_block=e.index_in_block
+    JOIN block b ON b.height=e.height JOIN header h ON h.height=b.height AND h.hash=b.hash
+    WHERE e.height BETWEEN ? AND ? AND e.value IS NOT NULL AND (e.kind<>5 OR e.value IN (UNHEX(REPEAT('00',32)),UNHEX(CONCAT(REPEAT('00',31),'01')))) ${filters.map(f=>'AND '+f).join(' ')}
+    ORDER BY e.height DESC,e.index_in_block DESC,e.output_index DESC,e.log_index DESC,e.kind DESC,e.transaction_id DESC LIMIT 26 OFFSET ?`,[from,to,from,to,...args,offset]);
+   return {coverage:'CANONICAL_INDEXED_TOKEN_EVENT_SHAPES_NOT_OWNERSHIP',from,to,page:page(p),hasMore:rows.length>25,metadata:null,rows:rows.slice(0,25).map(row=>({...row,kind:Number(row.kind),value:BigInt('0x'+row.value).toString()}))}
+  }
   const [cursor]=await q(`SELECT c.height,LOWER(HEX(c.block_hash)) hash FROM dwe_token_event_cursor c JOIN dwe_journal_cursor j ON c.id=j.id AND c.ordinal=j.ordinal AND c.height=j.height AND c.block_hash=j.block_hash WHERE c.id=1 AND c.complete=1`)
   this.ctx.assert(process.env.DWE_TOKEN_EVENT_LEDGER==='1'&&cursor&&Number(cursor.height)===Number(t.height)&&cursor.hash===t.hash,503,'Token event checkpoint unavailable')
   const rows=await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ e.height,LOWER(HEX(e.block_hash)) blockHash,LOWER(HEX(e.tx_hash)) transactionId,e.output_index outputIndex,e.log_index logIndex,LOWER(HEX(e.contract_address)) address,e.kind,LOWER(HEX(e.actor)) actor,LOWER(HEX(e.recipient)) recipient,LOWER(HEX(e.value)) value FROM dwe_token_event e JOIN block b ON b.height=e.height AND b.hash=e.block_hash JOIN header h ON h.height=b.height AND h.hash=b.hash WHERE e.height BETWEEN ? AND ? ${filters.map(f=>'AND '+f).join(' ')} ORDER BY e.height DESC,e.tx_index DESC,e.output_index DESC,e.log_index DESC LIMIT 26 OFFSET ?`,[...args,offset]);
@@ -79,7 +99,15 @@ class ExplorerFeatures extends Controller{
  async tokenInventory(){return this.snapshot(['contract','kind','page'],async(p,t,q)=>{
   const contract=hex(p.contract,40),kind=p.kind||'fungible',offset=page(p)*25
   if(!['fungible','nft'].includes(kind))throw new Error('INVALID_PARAMETERS')
-  if(this.app.chain.name==='digiwage')return {coverage:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',contract,kind,page:page(p),eventStatus:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',eventTotal:null,hasMore:false,rows:[],projectionSource:'NONE',proof:null,completeHolderProjection:false}
+  if(this.app.chain.name==='digiwage'){
+   if(process.env.DWE_PRIVATE_DEPLOYMENT==='1')return {coverage:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',contract,kind,page:page(p),eventStatus:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',eventTotal:null,hasMore:false,rows:[],projectionSource:'NONE',proof:null,completeHolderProjection:false}
+   // These are the ordinary indexer's materialized records, not journal proofs.
+   const nft=kind==='nft',table=nft?'wrc721':'wrc20'
+   const [known]=await q(`SELECT contract_address FROM ${table} WHERE contract_address=UNHEX(?)`,[contract])
+   this.ctx.assert(known,404,'Indexed token contract unavailable')
+   const rows=await q(nft?`SELECT /*+ MAX_EXECUTION_TIME(2000) */ LOWER(HEX(token_id)) tokenId,LOWER(HEX(holder)) owner FROM wrc721_token WHERE contract_address=UNHEX(?) AND holder<>UNHEX(REPEAT('00',20)) ORDER BY token_id LIMIT 26 OFFSET ?`:`SELECT /*+ MAX_EXECUTION_TIME(2000) */ LOWER(HEX(address)) account,LOWER(HEX(balance)) balance FROM wrc20_balance WHERE contract_address=UNHEX(?) AND balance<>UNHEX(REPEAT('00',32)) ORDER BY balance DESC,address ASC LIMIT 26 OFFSET ?`,[contract,offset])
+   return {coverage:'INDEXED_TOKEN_INVENTORY_NOT_CONTRACT_STATE_PROOF',contract,kind,page:page(p),hasMore:rows.length>25,rows:rows.slice(0,25).map(r=>nft?{tokenId:BigInt('0x'+r.tokenId).toString(),owner:r.owner}:{account:r.account,balance:BigInt('0x'+r.balance).toString()}),projectionSource:nft?'WRC721_TOKEN':'WRC20_BALANCE',proof:null,completeHolderProjection:false}
+  }
   const [c]=await q('SELECT LOWER(HEX(bytecode_sha256sum)) code,vm FROM contract WHERE address=UNHEX(?)',[contract])
   this.ctx.assert(c&&c.vm==='evm',404,'Indexed EVM contract unavailable')
   const [cursor]=process.env.DWE_TOKEN_EVENT_LEDGER==='1'?await q(`SELECT c.height,LOWER(HEX(c.block_hash)) hash FROM dwe_token_event_cursor c JOIN dwe_journal_cursor j ON c.id=j.id AND c.ordinal=j.ordinal AND c.height=j.height AND c.block_hash=j.block_hash WHERE c.id=1 AND c.complete=1`):[]
@@ -115,13 +143,27 @@ class ExplorerFeatures extends Controller{
    }
   return {coverage:'TOKEN_EVENT_PROJECTION_AND_SEPARATE_GETTER_EVIDENCE',contract,kind,page:page(p),eventStatus:derived.status,eventTotal,hasMore:(persistent?persistent.hasMore:derived.rows.length>offset+25)||(proof?.rows.length||0)>offset+25,rows:persistent?derived.rows:derived.rows.slice(offset,offset+25),projectionSource:persistent?'PERSISTENT_EVENT_LEDGER':'BOUNDED_EVENT_REPLAY',proof:proof?{...proof,rows:proof.rows.slice(offset,offset+25)}:null,completeHolderProjection:false}
  })}
+ async indexedNftOwner(){return this.snapshot(['contract','tokenId'],async(p,t,q)=>{
+  this.ctx.assert(this.app.chain.name==='digiwage'&&process.env.DWE_PRIVATE_DEPLOYMENT!=='1',404)
+  const contract=hex(p.contract,40),id=p.tokenId
+  if(typeof id!=='string'||!/^(0|[1-9][0-9]{0,77})$/.test(id)||BigInt(id)>=(1n<<256n))throw new Error('INVALID_PARAMETERS')
+  const [known]=await q('SELECT contract_address FROM wrc721 WHERE contract_address=UNHEX(?)',[contract])
+  this.ctx.assert(known,404,'Indexed NFT collection unavailable')
+  const [r]=await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ LOWER(HEX(holder)) owner FROM wrc721_token WHERE contract_address=UNHEX(?) AND token_id=UNHEX(?) AND holder<>UNHEX(REPEAT('00',20)) LIMIT 1`,[contract,BigInt(id).toString(16).padStart(64,'0')])
+  return {coverage:'INDEXED_NFT_OWNER_NOT_CONTRACT_STATE_PROOF',contract,tokenId:id,owner:r?.owner??null,status:r?'INDEXED_OWNER':'NO_INDEXED_OWNER'}
+ })}
  async walletInventory(){return this.snapshot(['account','kind','page'],async(p,t,q)=>{
   const kind=p.kind||'fungible';if(!['fungible','nft'].includes(kind))throw new Error('INVALID_PARAMETERS')
   const raw=p.account;let account
   if(typeof raw==='string'&&/^[0-9a-f]{40}$/i.test(raw))account=raw.toLowerCase()
   else try{const {Address}=this.app.chainlib.lib;const a=Address.fromString(raw,this.app.chain);if(!a||![Address.PAY_TO_PUBLIC_KEY_HASH,Address.EVM_CONTRACT].includes(a.type)||a.toString()!==raw||a.data.length!==20)throw Error();account=a.data.toString('hex')}catch(e){throw new Error('INVALID_PARAMETERS')}
   if(account==='0'.repeat(40))throw new Error('INVALID_PARAMETERS')
-  if(this.app.chain.name==='digiwage')return {coverage:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',account,kind,page:page(p),rows:[],hasMore:false,invalidContractsExcluded:null,completeHolderProjection:false}
+  if(this.app.chain.name==='digiwage'){
+   if(process.env.DWE_PRIVATE_DEPLOYMENT==='1')return {coverage:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',account,kind,page:page(p),rows:[],hasMore:false,invalidContractsExcluded:null,completeHolderProjection:false}
+   const nft=kind==='nft',offset=page(p)*25
+   const rows=await q(nft?`SELECT /*+ MAX_EXECUTION_TIME(2000) */ LOWER(HEX(n.contract_address)) contract,LOWER(HEX(n.token_id)) tokenId FROM wrc721_token n JOIN wrc721 t ON t.contract_address=n.contract_address WHERE n.holder=UNHEX(?) ORDER BY n.contract_address,n.token_id LIMIT 26 OFFSET ?`:`SELECT /*+ MAX_EXECUTION_TIME(2000) */ LOWER(HEX(b.contract_address)) contract,LOWER(HEX(b.balance)) balance FROM wrc20_balance b JOIN wrc20 t ON t.contract_address=b.contract_address WHERE b.address=UNHEX(?) AND b.balance<>UNHEX(REPEAT('00',32)) ORDER BY b.contract_address LIMIT 26 OFFSET ?`,[account,offset])
+   return {coverage:'INDEXED_WALLET_INVENTORY_NOT_CONTRACT_STATE_PROOF',account,kind,page:page(p),rows:rows.slice(0,25).map(r=>nft?{contract:r.contract,tokenId:BigInt('0x'+r.tokenId).toString(),owner:account}:{contract:r.contract,account,balance:BigInt('0x'+r.balance).toString()}),hasMore:rows.length>25,invalidContractsExcluded:null,completeHolderProjection:false,projectionSource:nft?'WRC721_TOKEN':'WRC20_BALANCE'}
+  }
   const result=await I.walletInventory(q,t,account,kind,page(p)*25)
   this.ctx.assert(result,503,'Persistent token inventory checkpoint unavailable')
   return {coverage:'EVENT_DERIVED_WALLET_INVENTORY_NOT_CONTRACT_STATE',account,kind,page:page(p),...result,completeHolderProjection:false}
