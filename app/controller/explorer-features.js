@@ -38,7 +38,7 @@ class ExplorerFeatures extends Controller{
    CAST(SUM(b.transactions_count) AS CHAR) transactions,CAST(SUM(b.contract_transactions_count) AS CHAR) contractTransactions,
    CAST(SUM(b.size) AS CHAR) bytes, SUM(CASE WHEN h.stake_prev_transaction_id<>UNHEX(REPEAT('00',32)) AND h.stake_output_index<>4294967295 THEN 1 ELSE 0 END) stakeBlocks,
    AVG(CASE WHEN ph.height IS NOT NULL AND h.timestamp>=ph.timestamp THEN CAST(h.timestamp AS SIGNED)-CAST(ph.timestamp AS SIGNED) ELSE NULL END) intervalSeconds
-   FROM block b JOIN header h ON h.height=b.height AND h.hash=b.hash LEFT JOIN header ph ON h.height=CAST(b.height AS SIGNED)-1 AND ph.hash=h.prev_hash
+   FROM block b JOIN header h ON h.height=b.height AND h.hash=b.hash LEFT JOIN header ph ON ph.height=CAST(b.height AS SIGNED)-1 AND ph.hash=h.prev_hash
    WHERE b.height BETWEEN ? AND ? GROUP BY day ORDER BY day`,args)
   const addresses=await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ FLOOR(h.timestamp/86400) day,COUNT(*) newAddresses FROM address a JOIN block b ON b.height=a.create_height JOIN header h ON h.height=b.height AND h.hash=b.hash WHERE a.type BETWEEN 1 AND 4 AND b.height BETWEEN ? AND ? GROUP BY day ORDER BY day`,args)
   const producers=await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ a.string address,COUNT(*) blocks FROM block b JOIN header h ON h.height=b.height AND h.hash=b.hash JOIN address a ON a._id=b.miner_id WHERE b.height BETWEEN ? AND ? GROUP BY a._id,a.string ORDER BY blocks DESC,a._id LIMIT 50`,args)
@@ -177,6 +177,10 @@ class ExplorerFeatures extends Controller{
   const address=this.ctx.params.address;if(typeof address!=='string'||!/^[A-Za-z0-9]{26,90}$/.test(address))throw new Error('INVALID_PARAMETERS')
   const {Address}=this.app.chainlib.lib;try{const a=Address.fromString(address,this.app.chain);if(!a||![Address.PAY_TO_PUBLIC_KEY_HASH,Address.PAY_TO_SCRIPT_HASH,Address.PAY_TO_WITNESS_KEY_HASH,Address.PAY_TO_WITNESS_SCRIPT_HASH].includes(a.type)||a.toString()!==address)throw Error()}catch(e){throw new Error('INVALID_PARAMETERS')}
   const {from,to}=range(p,t.height),offset=page(p)*25
+  if(this.app.chain.name==='digiwage'&&process.env.DWE_PRIVATE_DEPLOYMENT!=='1'){
+   const result=await this.ctx.service.balance.liveNativeHistoryWindow(q,Number(t.height),address,from,to,offset)
+   return {coverage:'INDEXED_NATIVE_LEDGER_RUNNING_TOTAL_NOT_SPENDABLE_PROOF',address,from,to,page:page(p),...result}
+  }
   // A running total of the indexed balance-change ledger, not a claim about
   // spendability or consensus UTXO completeness. Compute before pagination.
   const joins=`FROM balance_change c JOIN address a ON a._id=c.address_id AND a.type BETWEEN 1 AND 4 JOIN \`transaction\` tr ON tr._id=c.transaction_id AND tr.block_height=c.block_height AND tr.index_in_block=c.index_in_block JOIN block b ON b.height=c.block_height JOIN header h ON h.height=b.height AND h.hash=b.hash WHERE a.string=?`

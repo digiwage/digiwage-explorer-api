@@ -133,7 +133,112 @@ class BalanceService extends Service {
     return BigInt(result || 0)
   }
 
+  // Live native-address history. Every read uses the same canonical SQL snapshot.
+  async nativeHistoryState(q, height, selector, value) {
+    const {ctx} = this
+    const check = (ok, msg) => ctx.assert(ok, 503, msg)
+    check(Number.isSafeInteger(height) && height >= 0 && height < 0xffffffff, 'Invalid indexed height')
+    check(selector === '_id' || selector === 'string', 'Invalid history selector')
+    const rows = await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ a._id aid, a.type, s.address_id summaryId,
+      CAST(COALESCE(s.transaction_count,0) AS CHAR) count, CAST(COALESCE(s.total_received,0) AS CHAR) received,
+      CAST(COALESCE(s.total_sent,0) AS CHAR) sent FROM address a LEFT JOIN address_summary s ON s.address_id=a._id WHERE a.${selector}=?`, [value])
+    if (!rows.length) return null
+    check(rows.length === 1, 'Ambiguous address history')
+    const a = rows[0]
+    if (Number(a.type) < 1 || Number(a.type) > 4) return null
+    const [{watermark}] = await q('SELECT /*+ MAX_EXECUTION_TIME(2000) */ MAX(last_height) watermark FROM statistics_daily')
+    const s = Number(watermark)
+    check(watermark != null && Number.isSafeInteger(s) && s >= 0 && s <= height && height-s <= 10000, 'Address statistics watermark unavailable')
+    const sum = async (from,to) => {
+      if (from > to) return {count:0, value:0n}
+      const [r] = await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ CAST(COUNT(*) AS CHAR) count, CAST(COALESCE(SUM(value),0) AS CHAR) value FROM balance_change WHERE address_id=? AND block_height BETWEEN ? AND ?`, [a.aid,from,to])
+      const count = Number(r.count)
+      check(Number.isSafeInteger(count) && count >= 0, 'Invalid history count')
+      return {count,value:BigInt(r.value)}
+    }
+    if (a.summaryId == null) check((await sum(0,s)).count === 0, 'Address statistics summary missing')
+    const lag = await sum(s+1,height), genesis = await sum(0,0)
+    const count = Number(a.count) + lag.count
+    check(Number.isSafeInteger(count) && count >= genesis.count, 'Invalid summary count')
+    return {aid:a.aid,height,sum,genesis,count,balance:BigInt(a.received)-BigInt(a.sent)+lag.value}
+  }
+
+  async nativeHistoryPage(q, state, from, to, count, closing, offset, limit, pending=false) {
+    const {ctx} = this
+    ctx.assert([count,offset,limit].every(Number.isSafeInteger) && count>=0 && offset>=0 && limit>0 && limit<=1000, 400, 'Invalid history pagination')
+    if (offset>=count || from>to) return []
+    const n = Math.min(limit,count-offset), aid=state.aid
+    const joins = pending
+      ? 'FROM balance_change c STRAIGHT_JOIN `transaction` tr ON tr._id=c.transaction_id AND tr.block_height=c.block_height AND tr.index_in_block=c.index_in_block'
+      : 'FROM balance_change c STRAIGHT_JOIN `transaction` tr ON tr._id=c.transaction_id AND tr.block_height=c.block_height AND tr.index_in_block=c.index_in_block STRAIGHT_JOIN block b ON b.height=c.block_height STRAIGHT_JOIN header h ON h.height=b.height AND h.hash=b.hash'
+    const cols = pending ? 'NULL blockHash,NULL timestamp' : 'LOWER(HEX(b.hash)) blockHash,h.timestamp timestamp'
+    const base = `SELECT /*+ MAX_EXECUTION_TIME(2000) */ c.block_height height,c.index_in_block txIndex,c.transaction_id txId,CAST(c.value AS CHAR) amount,LOWER(HEX(tr.id)) transactionId,${cols} ${joins} WHERE c.address_id=? AND c.block_height BETWEEN ? AND ? ORDER BY c.block_height DESC,c.index_in_block DESC,c.transaction_id DESC LIMIT ? OFFSET ?`
+    // Recent pages use a bounded prefix; deep pages retain exact semantics and
+    // fail explicitly on the SQL budget rather than returning partial balances.
+    const prefix = offset+n<=10000
+    const rows=await q(base,[aid,from,to,prefix?offset+n:n,prefix?0:offset])
+    ctx.assert(rows.length===(prefix?offset+n:n),503,'Canonical history rows incomplete')
+    let running=closing
+    if (!prefix) {
+      const r=rows[0]
+      const [x]=await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ CAST(COALESCE(SUM(value),0) AS CHAR) value FROM balance_change WHERE address_id=? AND block_height BETWEEN ? AND ? AND (block_height>? OR (block_height=? AND (index_in_block>? OR (index_in_block=? AND transaction_id>?))))`,[aid,from,to,r.height,r.height,r.txIndex,r.txIndex,r.txId])
+      running-=BigInt(x.value)
+    }
+    const result=[]
+    for (let i=0;i<rows.length;i++) {
+      const r=rows[i]
+      ctx.assert(/^[0-9a-f]{64}$/.test(r.transactionId) && (pending || /^[0-9a-f]{64}$/.test(r.blockHash)),503,'Invalid canonical history row')
+      if (!prefix || i>=offset) result.push({...r,runningBalance:running.toString()})
+      running-=BigInt(r.amount)
+    }
+    return result
+  }
+
+  async liveNativeBalanceHistory(id) {
+    const {ctx}=this,db=ctx.model,E=require('../lib/token-evidence')
+    const {limit,offset,reversed=true}=ctx.state.pagination
+    ctx.assert(Number.isSafeInteger(limit)&&limit>0&&limit<=1000&&Number.isSafeInteger(offset)&&offset>=0,400,'Invalid history pagination')
+    try {
+      return await db.transaction({isolationLevel:'REPEATABLE READ',readOnly:true},async tx=>{
+        const t=await E.mainnetTip(db,tx)
+        ctx.assert(t,503,'Canonical indexed checkpoint unavailable')
+        const q=(sql,args=[])=>E.select(db,sql,args,tx)
+        const st=await this.nativeHistoryState(q,Number(t.height),'_id',id)
+        if (!st) return null
+        const pending=await st.sum(0xffffffff,0xffffffff), confirmedCount=st.count-st.genesis.count
+        const totalCount=confirmedCount+pending.count
+        ctx.assert(Number.isSafeInteger(totalCount),503,'Invalid history count')
+        if(offset>=totalCount)return {totalCount,transactions:[]}
+        const size=Math.min(limit,totalCount-offset), start=reversed?offset:totalCount-offset-size
+        const pendingRows=await this.nativeHistoryPage(q,st,0xffffffff,0xffffffff,pending.count,st.balance+pending.value,start,size,true)
+        const confirmedRows=pendingRows.length<size ? await this.nativeHistoryPage(q,st,1,st.height,confirmedCount,st.balance,Math.max(0,start-pending.count),size-pendingRows.length) : []
+        // A page fully occupied by pending rows must not append a confirmed row.
+        const rows=pendingRows.concat(confirmedRows.slice(0,size-pendingRows.length))
+        ctx.assert(rows.length===size,503,'Canonical history page incomplete')
+        if(!reversed)rows.reverse()
+        return {totalCount,transactions:rows.map(r=>({id:Buffer.from(r.transactionId,'hex'),...(r.blockHash?{block:{hash:Buffer.from(r.blockHash,'hex'),height:Number(r.height),timestamp:Number(r.timestamp)}}:{}),amount:BigInt(r.amount),balance:BigInt(r.runningBalance)}))}
+      })
+    } catch(e) {
+      if(e.original?.errno===3024||e.parent?.errno===3024)ctx.throw(503,'Address history query exceeded safe budget')
+      throw e
+    }
+  }
+
+  async liveNativeHistoryWindow(q,height,address,from,to,offset) {
+    const st=await this.nativeHistoryState(q,height,'string',address)
+    if (!st) return {openingBalance:'0',rows:[],hasMore:false}
+    const window=await st.sum(from,to)
+    // Choose the nearer end of the chain for the exact opening ledger total.
+    const opening=from<=height-from ? (await st.sum(0,from-1)).value : st.balance-(await st.sum(from,height)).value
+    const rows=await this.nativeHistoryPage(q,st,from,to,window.count,opening+window.value,offset,26)
+    return {openingBalance:opening.toString(),hasMore:rows.length>25,rows:rows.slice(0,25).map(r=>({height:Number(r.height),blockHash:r.blockHash,transactionId:r.transactionId,amount:r.amount,runningBalance:r.runningBalance}))}
+  }
+
   async getBalanceHistory(ids, {nonZero = false} = {}) {
+    if (this.app.chain.name === 'digiwage' && process.env.DWE_PRIVATE_DEPLOYMENT !== '1' && !nonZero && ids.length === 1) {
+      const live = await this.liveNativeBalanceHistory(ids[0])
+      if (live !== null) return live
+    }
     if (ids.length === 0) {
       return []
     }
