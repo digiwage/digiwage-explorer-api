@@ -4,8 +4,14 @@ module.exports = app => {
   const blockFilterMiddleware = middleware.blockFilter()
   const contractMiddleware = middleware.contract()
   const paginationMiddleware = middleware.pagination()
-  const verificationLimit = middleware.routeLimit({name: 'verify', ...app.config.verification.ratelimit}, app)
   const exportLimit = middleware.routeLimit({name: 'export', ...app.config.csvExport.ratelimit}, app)
+  const mainnetHistory = app.config.blockchain.chain === 'digiwage' && process.env.DWE_PRIVATE_DEPLOYMENT !== '1'
+  const rankedHistory = mainnetHistory && process.env.DWE_ADDRESS_HISTORY === '1'
+  if (rankedHistory) {
+    router.get('/address/:address/history-chart', addressMiddleware, controller.address.historyChart)
+    router.get('/address/:address/history-export/:kind(txs|balance|wrc20|wrc721)', exportLimit, addressMiddleware, controller.address.historyExport)
+  }
+  const verificationLimit = middleware.routeLimit({name: 'verify', ...app.config.verification.ratelimit}, app)
 
   // Live mainnet uses the ordinary indexer, not the private checkpoint journal.
   if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' || app.config.blockchain.chain === 'digiwage') {
@@ -119,7 +125,7 @@ module.exports = app => {
   )
   router.get(
     '/address/:address/txs',
-    addressMiddleware, paginationMiddleware, blockFilterMiddleware,
+    addressMiddleware, rankedHistory ? middleware.pagination({rankedHistory}) : paginationMiddleware, blockFilterMiddleware,
     controller.address.transactions
   )
   router.get(
@@ -174,8 +180,8 @@ module.exports = app => {
   )
   router.get(
     '/address/:address/balance-history',
-    addressMiddleware, app.config.blockchain.chain === 'digiwage' && process.env.DWE_PRIVATE_DEPLOYMENT !== '1'
-      ? middleware.pagination({recentHistoryWindow: true}) : paginationMiddleware,
+    addressMiddleware, mainnetHistory
+      ? middleware.pagination({recentHistoryWindow: true, rankedHistory}) : paginationMiddleware,
     controller.address.balanceHistory
   )
   router.get(

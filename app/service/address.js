@@ -27,7 +27,9 @@ class AddressService extends Service {
       process.env.DWE_PRIVATE_DEPLOYMENT === '1' ? [] : wrc721Service.getAllWRC721Balances(hexAddresses),
       balanceService.getBalanceRanking(addressIds),
       Block.count({where: {minerId: {[$in]: p2pkhAddressIds}, height: {[$gt]: 0}}, transaction: this.ctx.state.transaction}),
-      this.getAddressTransactionCount(addressIds, rawAddresses),
+      this.ctx.service.addressHistory?.enabled()
+        ? this.ctx.service.addressHistory.page(false,{from:0,pagination:{limit:0,offset:0}}).then(page=>page.totalCount)
+        : this.getAddressTransactionCount(addressIds, rawAddresses),
       this.getIndexedSummary(addressIds).then(summary => summary || this.getFirstAndLastTransactions(addressIds))
     ])
     return {
@@ -182,7 +184,69 @@ class AddressService extends Service {
     return count
   }
 
+  // Single P2PKH address, default history range: count the indexed native
+  // ledger plus distinct EVM-only transactions, then merge bounded prefixes.
+  // Filtered ranges and other address types retain their existing semantics.
+  async liveAddressTransactions(addressIds, rawAddresses) {
+    const {ctx} = this
+    const {Address: RawAddress, Solidity} = this.app.chainlib.lib
+    if (this.app.chain.name !== 'digiwage' || process.env.DWE_PRIVATE_DEPLOYMENT === '1' ||
+        addressIds.length !== 1 || rawAddresses.length !== 1 ||
+        rawAddresses[0].type !== RawAddress.PAY_TO_PUBLIC_KEY_HASH ||
+        ctx.state.fromBlock !== 1 || ctx.state.toBlock != null) return null
+    const {limit, offset, reversed = true} = ctx.state.pagination
+    ctx.assert(Number.isSafeInteger(limit) && limit >= 1 && limit <= 100 &&
+      Number.isSafeInteger(offset) && offset >= 0 && offset <= 100000, 400, 'Invalid pagination')
+    const db = ctx.model, E = require('../lib/token-evidence')
+    const aid = addressIds[0], raw = rawAddresses[0]
+    const data = raw.data, topic = Buffer.concat([Buffer.alloc(12), data])
+    const transfer = Solidity.wrc20ABIs.find(abi => abi.name === 'Transfer').id
+    const senderType = db.Address.parseType(raw.type)
+    const order = reversed ? 'DESC' : 'ASC'
+    const sort = ` ORDER BY block_height ${order},index_in_block ${order},_id ${order}`
+    const native = 'SELECT block_height,index_in_block,transaction_id AS _id FROM balance_change WHERE address_id=? AND block_height>=1'
+    const sender = 'SELECT DISTINCT block_height,index_in_block,transaction_id AS _id FROM evm_receipt WHERE sender_type=? AND sender_data=? AND block_height>=1'
+    const events = `SELECT DISTINCT receipt.block_height,receipt.index_in_block,receipt.transaction_id AS _id
+      FROM evm_receipt receipt JOIN evm_receipt_log log ON receipt._id=log.receipt_id JOIN contract ON contract.address=log.address
+      WHERE receipt.block_height>=1 AND contract.type IN ('wrc20','wrc721') AND log.topic1=? AND (log.topic2=? OR log.topic3=?)
+      AND ((contract.type='wrc20' AND log.topic3 IS NOT NULL AND log.topic4 IS NULL) OR (contract.type='wrc721' AND log.topic4 IS NOT NULL))`
+    try {
+      return await db.transaction({isolationLevel:'REPEATABLE READ',readOnly:true},async tx => {
+        const t = await E.mainnetTip(db,tx)
+        ctx.assert(t,503,'Canonical indexed checkpoint unavailable')
+        const q = (sql,args=[]) => E.select(db,sql,args,tx)
+        const st = await ctx.service.balance.nativeHistoryState(q,Number(t.height),'_id',aid)
+        ctx.assert(st,503,'Indexed address summary unavailable')
+        const pending = await st.sum(0xffffffff,0xffffffff)
+        const ahead = await st.sum(st.height+1,0xfffffffe)
+        ctx.assert(ahead.count===0,503,'Address changes ahead of indexed checkpoint')
+        const [extra] = await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ CAST(COUNT(DISTINCT e._id) AS CHAR) count
+          FROM (${sender} UNION ${events}) e LEFT JOIN balance_change c ON c.transaction_id=e._id AND c.address_id=? AND c.block_height>=1
+          WHERE c.transaction_id IS NULL`,[senderType,data,transfer,topic,topic,aid])
+        const nativeCount = st.count-st.genesis.count+pending.count, extraCount=Number(extra.count)
+        const totalCount=nativeCount+extraCount
+        ctx.assert([nativeCount,extraCount,totalCount].every(n=>Number.isSafeInteger(n)&&n>=0),503,'Invalid address transaction count')
+        if(offset>=totalCount)return {totalCount,transactions:[]}
+        const k=offset+limit
+        // A transaction in the first k distinct items of the union must be
+        // in the first k distinct items of at least one constituent stream.
+        const union=[native,sender,events].map(s=>`(${s}${sort} LIMIT ?)`).join(' UNION ')
+        const rows=await q(`SELECT /*+ MAX_EXECUTION_TIME(2000) */ tx.id AS id FROM
+          (SELECT _id,block_height,index_in_block FROM (${union}) u${sort} LIMIT ? OFFSET ?) p
+          JOIN \`transaction\` tx ON tx._id=p._id ORDER BY p.block_height ${order},p.index_in_block ${order},p._id ${order}`,
+          [aid,k,senderType,data,k,transfer,topic,topic,k,limit,offset])
+        ctx.assert(rows.length===Math.min(limit,totalCount-offset)&&rows.every(r=>Buffer.isBuffer(r.id)&&r.id.length===32)&&new Set(rows.map(r=>r.id.toString('hex'))).size===rows.length,503,'Incomplete address transaction page')
+        return {totalCount,transactions:rows.map(r=>r.id)}
+      })
+    } catch(e) {
+      if(e.original?.errno===3024||e.parent?.errno===3024)ctx.throw(503,'Address transaction query exceeded safe budget')
+      throw e
+    }
+  }
+
   async getAddressTransactions(addressIds, rawAddresses) {
+    const live = await this.liveAddressTransactions(addressIds, rawAddresses)
+    if (live !== null) return live
     const {Address: RawAddress, Solidity} = this.app.chainlib.lib
     const TransferABI = Solidity.wrc20ABIs.find(abi => abi.name === 'Transfer')
     const db = this.ctx.model

@@ -160,6 +160,10 @@ class AddressController extends Controller {
 
   async transactions() {
     let {ctx} = this
+    if (ctx.service.addressHistory.enabled()) {
+      ctx.body = await ctx.service.addressHistory.page(false)
+      return
+    }
     let {address} = ctx.state
     let {totalCount, transactions} = await ctx.service.address.getAddressTransactions(address.addressIds, address.rawAddresses)
     ctx.body = {
@@ -286,8 +290,21 @@ class AddressController extends Controller {
     }))
   }
 
+  async historyChart() {
+    const {ctx} = this
+    ctx.body = await ctx.service.addressHistory.chart(ctx.query.range ?? 'All')
+  }
+
+  async historyExport() {
+    await this.ctx.service.addressHistory.exportCSV(this.ctx.params.kind)
+  }
+
   async balanceHistory() {
     let {ctx} = this
+    if (ctx.service.addressHistory.enabled()) {
+      ctx.body = await ctx.service.addressHistory.page(true)
+      return
+    }
     let {totalCount, transactions} = await ctx.service.balance.getBalanceHistory(ctx.state.address.addressIds)
     ctx.body = {
       totalCount,
