@@ -174,7 +174,8 @@ module.exports = app => {
   )
   router.get(
     '/address/:address/balance-history',
-    addressMiddleware, paginationMiddleware,
+    addressMiddleware, app.config.blockchain.chain === 'digiwage' && process.env.DWE_PRIVATE_DEPLOYMENT !== '1'
+      ? middleware.pagination({recentHistoryWindow: true}) : paginationMiddleware,
     controller.address.balanceHistory
   )
   router.get(

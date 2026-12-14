@@ -8,7 +8,7 @@ function integer(value) {
   return typeof value === 'string' && /^\d{1,16}$/.test(value) ? Number(value) : NaN
 }
 
-module.exports = ({defaultPageSize = MAX_LIMIT} = {}) => async function pagination(ctx, next) {
+module.exports = ({defaultPageSize = MAX_LIMIT, recentHistoryWindow = false} = {}) => async function pagination(ctx, next) {
   if (!['GET', 'POST'].includes(ctx.method)) return next()
 
   const input = ctx.method === 'GET' ? ctx.query : ctx.request.body
@@ -37,8 +37,11 @@ module.exports = ({defaultPageSize = MAX_LIMIT} = {}) => async function paginati
     }
   }
 
+  // Only the explicitly configured native history route may request a larger newest-first window.
+  const newestFirst = !has('reversed') || ![false, 'false', 0, '0'].includes(object.reversed)
+  const maxLimit = recentHistoryWindow && ctx.method === 'GET' && offset === 0 && newestFirst ? 1000 : MAX_LIMIT
   if (incomplete || groups.length > 1 || !Number.isSafeInteger(limit) ||
-      limit < 1 || limit > MAX_LIMIT || !Number.isSafeInteger(offset) ||
+      limit < 1 || limit > maxLimit || !Number.isSafeInteger(offset) ||
       offset < 0 || offset > MAX_OFFSET) {
     if (/^\/wrc20\/(?:[^/]+\/)?txs\/?$/.test(ctx.path || '')) {
       ctx.status = 400
