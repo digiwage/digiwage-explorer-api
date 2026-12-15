@@ -334,27 +334,27 @@ class AddressHistory extends Service {
         WHERE d.generation=? AND d.account=? AND d.utc_day< ? ORDER BY d.utc_day DESC LIMIT 1
       `,[state.generation,account,start])
       const sparse = await q(`
-        SELECT /*+ MAX_EXECUTION_TIME(2000) */ CAST(d.utc_day AS CHAR) day,
-          d.last_native_rank-d.first_native_rank+1 count,CAST(d.received AS CHAR) received,
-          CAST(d.sent AS CHAR) sent,CAST(e.closing AS CHAR) closing
-        FROM dwe_history_daily d JOIN dwe_history_entry e
-          ON e.generation=d.generation AND e.account=d.account AND e.native_rank=d.last_native_rank
-        WHERE d.generation=? AND d.account=? AND d.utc_day BETWEEN ? AND ? ORDER BY d.utc_day
+        SELECT /*+ MAX_EXECUTION_TIME(2000) */ CAST(utc_day AS CHAR) day,
+          last_native_rank-first_native_rank+1 count,CAST(received AS CHAR) received,
+          CAST(sent AS CHAR) sent
+        FROM dwe_history_daily FORCE INDEX (PRIMARY)
+        WHERE generation=? AND account=? AND utc_day BETWEEN ? AND ? ORDER BY utc_day
       `,[state.generation,account,start,end])
       const points = []
       const openingBalance = before?.closing ?? '0'
-      let closing = openingBalance
+      let closing = BigInt(openingBalance)
       let i = 0
       for (let date = Date.parse(start); date <= Date.parse(end); date += DAY) {
         const day = ISO(date)
         const row = sparse[i]?.day === day ? sparse[i++] : null
-        if (row) closing = row.closing
-        points.push({day,count:row ? Number(row.count) : 0,received:row?.received ?? '0',sent:row?.sent ?? '0',closing})
+        if (row) closing += BigInt(row.received) - BigInt(row.sent)
+        points.push({day,count:row ? Number(row.count) : 0,received:row?.received ?? '0',sent:row?.sent ?? '0',closing:closing.toString()})
       }
       const last = await this.rankAt(q,state,state.height)
-      ctx.assert(closing === last.closing,503,'Historical closing balance failed reconciliation')
+      const closingBalance = closing.toString()
+      ctx.assert(closingBalance === last.closing,503,'Historical closing balance failed reconciliation')
       const pending = await this.pending(q,true,true)
-      return {range,openingBalance,closingBalance:closing,confirmedCount:Number(last.native_count),points,
+      return {range,openingBalance,closingBalance,confirmedCount:Number(last.native_count),points,
         pending:{count:pending.length,net:pending.reduce((sum,row)=>sum+BigInt(row.amount),0n).toString()},
         coverage:{fromHeight:0,toHeight:state.height,hash:state.hash,firstDay:coverage.firstDay,
           lastIndexedDay:coverage.lastDay,partialDay:today,lastDayFirstHeight:coverage.lastDayFirstHeight}}
