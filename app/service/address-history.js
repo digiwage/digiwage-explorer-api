@@ -1,8 +1,13 @@
 const {Service} = require('egg')
 const {Readable} = require('node:stream')
 const {createHash} = require('node:crypto')
+const {setTimeout: sleep} = require('node:timers/promises')
 const {mainnetTip, select} = require('../lib/token-evidence')
 
+// Retry only a proved, one-block forward projection lag, with a fresh read-only
+// transaction each time. Never retry unknown tips, invalid state or query errors.
+const HISTORY_LAG = Symbol('history projection catching up')
+const HISTORY_RETRY_MS = [250,500,1000,1500]
 const PENDING = 0xffffffff
 const DAY = 86400000
 const RANGE_DAYS = { '7D': 7, '30D': 30, '90D': 90, '1Y': 365 }
@@ -26,20 +31,30 @@ class AddressHistory extends Service {
     const db = ctx.model
     ctx.assert(this.enabled(), 503, 'Historical address index unavailable')
     try {
-      return await db.transaction({isolationLevel:'REPEATABLE READ',readOnly:true}, async tx => {
-        const tip = anchored ? null : await mainnetTip(db,tx,false)
-        const q = (sql,args=[]) => select(db,sql,args,tx)
-        const [state] = await q(`
-          SELECT g.generation,g.height,LOWER(HEX(g.hash)) hash,CAST(g.revision AS CHAR) revision
-          FROM dwe_history_active a JOIN dwe_history_generation g ON g.generation=a.generation AND g.network=a.network
-          JOIN block b ON b.height=0 AND b.hash=g.genesis
-          JOIN block b2 ON b2.height=g.height AND b2.hash=g.hash
-          JOIN header h ON h.height=b2.height AND h.hash=b2.hash
-          WHERE a.network='digiwage' AND g.schema_version=1 AND g.reconciliation IS NOT NULL
-        `)
-        ctx.assert(state && (anchored || (tip && state.height===tip.height && state.hash===tip.hash)),503,'Historical address index is catching up')
-        return work(q,state)
-      })
+      for (let attempt = 0; ; attempt++) {
+        const result = await db.transaction({isolationLevel:'REPEATABLE READ',readOnly:true}, async tx => {
+          const tip = anchored ? null : await mainnetTip(db,tx,false)
+          const q = (sql,args=[]) => select(db,sql,args,tx)
+          const [state] = await q(`
+            SELECT g.generation,g.height,LOWER(HEX(g.hash)) hash,CAST(g.revision AS CHAR) revision
+            FROM dwe_history_active a JOIN dwe_history_generation g ON g.generation=a.generation AND g.network=a.network
+            JOIN block b ON b.height=0 AND b.hash=g.genesis
+            JOIN block b2 ON b2.height=g.height AND b2.hash=g.hash
+            JOIN header h ON h.height=b2.height AND h.hash=b2.hash
+            WHERE a.network='digiwage' AND g.schema_version=1 AND g.reconciliation IS NOT NULL
+          `)
+          if (!anchored && state && tip && Number.isSafeInteger(state.height) && state.height>=0 &&
+              Number.isSafeInteger(tip.height) && tip.height-state.height===1) {
+            return HISTORY_LAG
+          }
+          ctx.assert(state && (anchored || (tip && state.height===tip.height && state.hash===tip.hash)),503,'Historical address index is catching up')
+          return work(q,state)
+        })
+        if (result !== HISTORY_LAG) return result
+        ctx.assert(attempt < HISTORY_RETRY_MS.length,503,'Historical address index is catching up')
+        // The previous transaction has finished; never hold a snapshot while waiting.
+        await sleep(HISTORY_RETRY_MS[attempt])
+      }
     } catch (error) {
       if (error.original?.errno === 3024 || error.parent?.errno === 3024) ctx.throw(503,'Historical query exceeded safe budget')
       throw error
