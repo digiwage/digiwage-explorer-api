@@ -200,7 +200,7 @@ class BalanceService extends Service {
     ctx.assert(Number.isSafeInteger(limit)&&limit>0&&limit<=1000&&Number.isSafeInteger(offset)&&offset>=0,400,'Invalid history pagination')
     try {
       return await db.transaction({isolationLevel:'REPEATABLE READ',readOnly:true},async tx=>{
-        const t=await E.mainnetTip(db,tx)
+        const t=await E.nativeTip(db,tx,this.app.chain)
         ctx.assert(t,503,'Canonical indexed checkpoint unavailable')
         const q=(sql,args=[])=>E.select(db,sql,args,tx)
         const st=await this.nativeHistoryState(q,Number(t.height),'_id',id)
@@ -235,7 +235,7 @@ class BalanceService extends Service {
   }
 
   async getBalanceHistory(ids, {nonZero = false} = {}) {
-    if (this.app.chain.name === 'digiwage' && process.env.DWE_PRIVATE_DEPLOYMENT !== '1' && !nonZero && ids.length === 1) {
+    if (require('../lib/ordinary-network').native(this.app.chain.name) && !nonZero && ids.length === 1) {
       const live = await this.liveNativeBalanceHistory(ids[0])
       if (live !== null) return live
     }

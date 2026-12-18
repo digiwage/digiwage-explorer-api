@@ -160,6 +160,10 @@ class AddressController extends Controller {
 
   async transactions() {
     let {ctx} = this
+    if (ctx.service.addressHistory.enabled()) {
+      ctx.body = await ctx.service.addressHistory.page(false)
+      return
+    }
     let {address} = ctx.state
     let {totalCount, transactions} = await ctx.service.address.getAddressTransactions(address.addressIds, address.rawAddresses)
     ctx.body = {
@@ -270,6 +274,28 @@ class AddressController extends Controller {
     }))
   }
 
+  async utxoPage() {
+    const {ctx} = this
+    ctx.assert(ctx.state.address.rawAddresses.length===1,400,'Select one address')
+    const {limit,offset}=ctx.state.pagination
+    const maturity=await ctx.service.balance.getGeneratedOutputMaturity()
+    ctx.body=await require('../lib/utxo-page').snapshot(ctx.model,this.app.chain,ctx.state.address.addressIds,maturity,{limit,offset})
+  }
+
+  async utxoExport() {
+    const {ctx}=this
+    ctx.assert(ctx.state.address.rawAddresses.length===1,400,'Select one address')
+    const result=await require('../lib/utxo-page').snapshot(ctx.model,this.app.chain,ctx.state.address.addressIds,null,{exportOnly:true})
+    ctx.set('Cache-Control','no-store')
+    ctx.set('X-Expected-CSV-Rows',String(result.totalCount))
+    ctx.set('X-UTXO-Total-Atomic',result.totalValue)
+    ctx.set('X-UTXO-Height',String(result.height))
+    ctx.set('X-UTXO-Block-Hash',result.blockHash)
+    ctx.attachment(`${ctx.params.address}-utxos.csv`)
+    ctx.set('Content-Type','text/csv; charset=utf-8')
+    ctx.body=require('node:stream').Readable.from(require('../lib/utxo-page').csvRows(result.utxos),{objectMode:false})
+  }
+
   async utxo() {
     let {ctx} = this
     let utxos = await ctx.service.address.getUTXO(ctx.state.address.addressIds)
@@ -286,8 +312,21 @@ class AddressController extends Controller {
     }))
   }
 
+  async historyChart() {
+    const {ctx} = this
+    ctx.body = await ctx.service.addressHistory.chart(ctx.query.range ?? 'All')
+  }
+
+  async historyExport() {
+    await this.ctx.service.addressHistory.exportCSV(this.ctx.params.kind)
+  }
+
   async balanceHistory() {
     let {ctx} = this
+    if (ctx.service.addressHistory.enabled()) {
+      ctx.body = await ctx.service.addressHistory.page(true)
+      return
+    }
     let {totalCount, transactions} = await ctx.service.balance.getBalanceHistory(ctx.state.address.addressIds)
     ctx.body = {
       totalCount,

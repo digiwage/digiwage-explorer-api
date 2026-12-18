@@ -28,10 +28,26 @@ async function tip(db,tx){
  if(rows.length!==3||rows.map(r=>r.service).join(',')!=='block,contract,transaction'||!rows.every(r=>r.height===rows[0].height&&r.hash===rows[0].hash))return null
  return {height:rows[0].height,hash:rows[0].hash}
 }
-async function mainnetTip(db,tx){
+async function classicTestnetTip(db,tx){
+ const t=await tip(db,tx)
+ if(!t)return null
+ const rows=await select(db,'SELECT LOWER(HEX(hash)) hash FROM header WHERE height=? AND hash=UNHEX(?)',[t.height,t.hash],tx)
+ return rows.length===1&&rows[0].hash===t.hash?t:null
+}
+async function nativeTip(db,tx,chain){
+ const g=require('./ordinary-network').genesis(chain)
+ const rows=await select(db,`SELECT t.service,t.height,LOWER(HEX(t.hash)) hash FROM tip t
+ JOIN block b ON b.height=t.height AND b.hash=t.hash
+ JOIN header h ON h.height=b.height AND h.hash=b.hash
+ JOIN block g ON g.height=0 AND g.hash=UNHEX(?)
+ WHERE t.service IN ('block','transaction','contract') ORDER BY t.service`,[g],tx)
+ if(rows.map(r=>r.service).join(',')!=='block,contract,transaction'||!rows.every(r=>r.height===rows[0].height&&r.hash===rows[0].hash))return null
+ return {height:rows[0].height,hash:rows[0].hash}
+}
+async function mainnetTip(db,tx,includeHeader=true){
  const GENESIS="000009f854e700ab62642c7d3e94be65a1d8c112384f5edfb4b2b3fa3fecaef6"
- const rows=await select(db,`SELECT t.service,t.height,LOWER(HEX(t.hash)) hash FROM tip t JOIN block b ON b.height=t.height AND b.hash=t.hash JOIN block g ON g.height=0 AND g.hash=UNHEX(?) WHERE t.service IN ('block','transaction','contract','header') ORDER BY t.service`,[GENESIS],tx)
- if(rows.length!==4||rows.map(r=>r.service).join(',')!=='block,contract,header,transaction'||!rows.every(r=>r.height===rows[0].height&&r.hash===rows[0].hash))return null
+ const rows=await select(db,`SELECT t.service,t.height,LOWER(HEX(t.hash)) hash FROM tip t JOIN block b ON b.height=t.height AND b.hash=t.hash JOIN block g ON g.height=0 AND g.hash=UNHEX(?) WHERE t.service IN ('block','transaction','contract'${includeHeader ? ",'header'" : ''}) ORDER BY t.service`,[GENESIS],tx)
+ if(rows.map(r=>r.service).join(',')!==(includeHeader?'block,contract,header,transaction':'block,contract,transaction')||!rows.every(r=>r.height===rows[0].height&&r.hash===rows[0].hash))return null
  return {height:rows[0].height,hash:rows[0].hash}
 }
 async function evidence(db,t,tx){
@@ -62,4 +78,4 @@ async function materialized(db,e,tx){
  assert(n.metadata===e.doc.records.length&&n.checkpoints===n.metadata&&n.samples===rows.length)
  return decode(rows,e)
 }
-module.exports={mainnetTip,GENESIS,COVERAGE,sha,hex,word,select,parse,tip,evidence,decode,counts,materialized}
+module.exports={nativeTip,classicTestnetTip,mainnetTip,GENESIS,COVERAGE,sha,hex,word,select,parse,tip,evidence,decode,counts,materialized}

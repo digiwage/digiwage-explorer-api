@@ -14,7 +14,7 @@ module.exports = app => {
       type: INTEGER.UNSIGNED,
       primaryKey: true
     },
-    script: BLOB
+    script: BLOB('long')
   }, {freezeTableName: true, underscored: true, timestamps: false})
 
   Witness.associate = () => {

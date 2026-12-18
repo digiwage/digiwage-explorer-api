@@ -3,6 +3,7 @@ const {Controller}=require('egg')
 const E=require('../lib/token-evidence')
 const I=require('../lib/token-inventory-reader')
 const MAX_SPAN=10000
+const ordinaryChain = chain => chain === 'digiwage' || chain === 'dwtestnet2026'
 function params(raw,allowed){
  if(typeof raw!=='string'||raw.length>2048)throw new Error('INVALID_PARAMETERS')
  const out=Object.create(null)
@@ -26,7 +27,7 @@ class ExplorerFeatures extends Controller{
   try{p=params(ctx.querystring,allowed)}catch(e){ctx.throw(400,'Invalid feature query')}
   try{
    ctx.body=await db.transaction({isolationLevel:'REPEATABLE READ',readOnly:true},async tx=>{
-    const t=await (this.app.chain.name === "digiwage" ? E.mainnetTip : E.tip)(db,tx);ctx.assert(t,503,'Canonical indexed checkpoint unavailable')
+    const t=process.env.DWE_PRIVATE_DEPLOYMENT!=='1'&&ordinaryChain(this.app.chain.name) ? await E.nativeTip(db,tx,this.app.chain) : await (this.app.chain.name === "digiwage" ? E.mainnetTip : E.tip)(db,tx);ctx.assert(t,503,'Canonical indexed checkpoint unavailable')
     const query=(sql,args=[])=>E.select(db,sql,args,tx)
     try{return {height:t.height,blockHash:t.hash,...await fn(p,t,query)}}catch(e){if(e.message==='INVALID_PARAMETERS')ctx.throw(400,'Invalid feature query');throw e}
    })
@@ -65,7 +66,7 @@ class ExplorerFeatures extends Controller{
   if(kinds[kind]){filters.push('e.kind=?');args.push(kinds[kind])}
   for(const [key,col] of [['contract','contract_address'],['actor','actor'],['recipient','recipient']])if(p[key]!==undefined){filters.push(`e.${col}=UNHEX(?)`);args.push(hex(p[key],40))}
   if(p.account!==undefined){if(p.actor!==undefined||p.recipient!==undefined)throw new Error('INVALID_PARAMETERS');const a=hex(p.account,40);filters.push('(e.actor=UNHEX(?) OR e.recipient=UNHEX(?))');args.push(a,a)}
-  if(this.app.chain.name==='digiwage'){
+  if(ordinaryChain(this.app.chain.name)){
    if(process.env.DWE_PRIVATE_DEPLOYMENT==='1')return {coverage:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',from,to,page:page(p),hasMore:false,metadata:null,rows:[]}
    // The live indexer writes decoded receipt events to token_transfer and
    // token_approval. Keep the journal path and its coverage rules separate.
@@ -99,7 +100,7 @@ class ExplorerFeatures extends Controller{
  async tokenInventory(){return this.snapshot(['contract','kind','page'],async(p,t,q)=>{
   const contract=hex(p.contract,40),kind=p.kind||'fungible',offset=page(p)*25
   if(!['fungible','nft'].includes(kind))throw new Error('INVALID_PARAMETERS')
-  if(this.app.chain.name==='digiwage'){
+  if(ordinaryChain(this.app.chain.name)){
    if(process.env.DWE_PRIVATE_DEPLOYMENT==='1')return {coverage:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',contract,kind,page:page(p),eventStatus:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',eventTotal:null,hasMore:false,rows:[],projectionSource:'NONE',proof:null,completeHolderProjection:false}
    // These are the ordinary indexer's materialized records, not journal proofs.
    const nft=kind==='nft',table=nft?'wrc721':'wrc20'
@@ -144,7 +145,7 @@ class ExplorerFeatures extends Controller{
   return {coverage:'TOKEN_EVENT_PROJECTION_AND_SEPARATE_GETTER_EVIDENCE',contract,kind,page:page(p),eventStatus:derived.status,eventTotal,hasMore:(persistent?persistent.hasMore:derived.rows.length>offset+25)||(proof?.rows.length||0)>offset+25,rows:persistent?derived.rows:derived.rows.slice(offset,offset+25),projectionSource:persistent?'PERSISTENT_EVENT_LEDGER':'BOUNDED_EVENT_REPLAY',proof:proof?{...proof,rows:proof.rows.slice(offset,offset+25)}:null,completeHolderProjection:false}
  })}
  async indexedNftOwner(){return this.snapshot(['contract','tokenId'],async(p,t,q)=>{
-  this.ctx.assert(this.app.chain.name==='digiwage'&&process.env.DWE_PRIVATE_DEPLOYMENT!=='1',404)
+  this.ctx.assert(ordinaryChain(this.app.chain.name)&&process.env.DWE_PRIVATE_DEPLOYMENT!=='1',404)
   const contract=hex(p.contract,40),id=p.tokenId
   if(typeof id!=='string'||!/^(0|[1-9][0-9]{0,77})$/.test(id)||BigInt(id)>=(1n<<256n))throw new Error('INVALID_PARAMETERS')
   const [known]=await q('SELECT contract_address FROM wrc721 WHERE contract_address=UNHEX(?)',[contract])
@@ -158,7 +159,7 @@ class ExplorerFeatures extends Controller{
   if(typeof raw==='string'&&/^[0-9a-f]{40}$/i.test(raw))account=raw.toLowerCase()
   else try{const {Address}=this.app.chainlib.lib;const a=Address.fromString(raw,this.app.chain);if(!a||![Address.PAY_TO_PUBLIC_KEY_HASH,Address.EVM_CONTRACT].includes(a.type)||a.toString()!==raw||a.data.length!==20)throw Error();account=a.data.toString('hex')}catch(e){throw new Error('INVALID_PARAMETERS')}
   if(account==='0'.repeat(40))throw new Error('INVALID_PARAMETERS')
-  if(this.app.chain.name==='digiwage'){
+  if(ordinaryChain(this.app.chain.name)){
    if(process.env.DWE_PRIVATE_DEPLOYMENT==='1')return {coverage:'NOT_ACTIVE_AT_INDEXED_CHECKPOINT',account,kind,page:page(p),rows:[],hasMore:false,invalidContractsExcluded:null,completeHolderProjection:false}
    const nft=kind==='nft',offset=page(p)*25
    const rows=await q(nft?`SELECT /*+ MAX_EXECUTION_TIME(2000) */ LOWER(HEX(n.contract_address)) contract,LOWER(HEX(n.token_id)) tokenId FROM wrc721_token n JOIN wrc721 t ON t.contract_address=n.contract_address WHERE n.holder=UNHEX(?) ORDER BY n.contract_address,n.token_id LIMIT 26 OFFSET ?`:`SELECT /*+ MAX_EXECUTION_TIME(2000) */ LOWER(HEX(b.contract_address)) contract,LOWER(HEX(b.balance)) balance FROM wrc20_balance b JOIN wrc20 t ON t.contract_address=b.contract_address WHERE b.address=UNHEX(?) AND b.balance<>UNHEX(REPEAT('00',32)) ORDER BY b.contract_address LIMIT 26 OFFSET ?`,[account,offset])
@@ -177,7 +178,7 @@ class ExplorerFeatures extends Controller{
   const address=this.ctx.params.address;if(typeof address!=='string'||!/^[A-Za-z0-9]{26,90}$/.test(address))throw new Error('INVALID_PARAMETERS')
   const {Address}=this.app.chainlib.lib;try{const a=Address.fromString(address,this.app.chain);if(!a||![Address.PAY_TO_PUBLIC_KEY_HASH,Address.PAY_TO_SCRIPT_HASH,Address.PAY_TO_WITNESS_KEY_HASH,Address.PAY_TO_WITNESS_SCRIPT_HASH].includes(a.type)||a.toString()!==address)throw Error()}catch(e){throw new Error('INVALID_PARAMETERS')}
   const {from,to}=range(p,t.height),offset=page(p)*25
-  if(this.app.chain.name==='digiwage'&&process.env.DWE_PRIVATE_DEPLOYMENT!=='1'){
+  if(ordinaryChain(this.app.chain.name)&&process.env.DWE_PRIVATE_DEPLOYMENT!=='1'){
    const result=await this.ctx.service.balance.liveNativeHistoryWindow(q,Number(t.height),address,from,to,offset)
    return {coverage:'INDEXED_NATIVE_LEDGER_RUNNING_TOTAL_NOT_SPENDABLE_PROOF',address,from,to,page:page(p),...result}
   }

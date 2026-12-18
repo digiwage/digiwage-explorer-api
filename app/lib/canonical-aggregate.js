@@ -54,8 +54,29 @@ function loadSeed(raw) {
   const s={height:count(v.height),hash:hash(v.hash),from:count(v.from),headers:count(v.headers),blocks:count(v.blocks),tx:count(v.confirmed_transaction_rows),miners:rowsMap(v.miners.map(([k,n])=>({k,n})),'miner'),intervals:rowsMap(v.intervals.map(([k,n])=>({k,n})),'interval')};
   assert.equal(s.from,1); assert.equal(s.headers,s.height+1); assert.equal(s.blocks,s.headers);assert.equal(total(s.miners),s.height);assert.equal(total(s.intervals),s.height-5001);return s;
 }
+// Native deployments opt in with a network-bound digest pin. Unconfigured
+// deployments (including independent testnet nodes) retain their existing behavior.
+function nativeSeed(app) {
+  const digest=process.env.DWE_NATIVE_AGGREGATE_SEED_SHA256;
+  const genesis=process.env.DWE_NATIVE_AGGREGATE_SEED_GENESIS;
+  if(digest===undefined && genesis===undefined)return null;
+  assert(/^[a-f0-9]{64}$/.test(digest||'') && /^[a-f0-9]{64}$/.test(genesis||''),'invalid native aggregate seed pins');
+  assert.equal(genesis,require('./ordinary-network').genesis(app.chain),'native aggregate seed network mismatch');
+  const fd=fs.openSync(seedFile(app),fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
+  try {
+    const st=fs.fstatSync(fd);
+    assert(st.isFile()&&st.size>0&&st.size<=8*1024*1024,'invalid native aggregate seed file');
+    const bytes=fs.readFileSync(fd);
+    assert.equal(bytes.length,st.size,'native aggregate seed size changed');
+    assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),digest,'native aggregate seed digest mismatch');
+    return loadSeed(JSON.parse(bytes.toString('utf8')));
+  } finally { fs.closeSync(fd); }
+}
 function state(app) {
-  if(!app.explorerCanonicalAggregate) {const seed=loadSeed(JSON.parse(fs.readFileSync(seedFile(app),'utf8')));app.explorerCanonicalAggregate={seed,current:seed,lastWarning:0};}
+  if(!app.explorerCanonicalAggregate) {
+    const seed=app.config?.nativeDeployment ? nativeSeed(app) : loadSeed(JSON.parse(fs.readFileSync(seedFile(app),'utf8')));
+    app.explorerCanonicalAggregate={seed,current:seed,lastWarning:0};
+  }
   return app.explorerCanonicalAggregate;
 }
 // Never wait on a promise owned by another request/transaction. A cache
@@ -65,6 +86,7 @@ async function inSnapshot(ctx, target, work, rebuild=false) {
   const db=ctx.model;
   const execute=async transaction=>{
     const q=(text,replacements=[])=>db.query(text.replace(/^SELECT /i,'SELECT /*+ MAX_EXECUTION_TIME(90000) */ '),{type:db.QueryTypes.SELECT,replacements,transaction});
+    if(ctx.app.config?.nativeDeployment)assert.equal(await agg.anchor(q,0),require('./ordinary-network').genesis(ctx.app.chain),'canonical genesis mismatch');
     const t=await q("SELECT service,height,LOWER(HEX(hash)) AS hash FROM tip WHERE service IN ('block','transaction','contract','header')");
     const tips=Object.fromEntries(t.map(r=>[r.service,r]));assert.equal(t.length,4);
     const h=count(tips.block.height);for(const k of ['transaction','contract']){assert.equal(count(tips[k].height),h);assert.equal(tips[k].hash,tips.block.hash)}assert(count(tips.header.height)>=h);
@@ -73,7 +95,7 @@ async function inSnapshot(ctx, target, work, rebuild=false) {
     const targetHash=await agg.anchor(q,hi);if(hi===h)assert.equal(targetHash,tips.block.hash);
     const st=state(ctx.app);let s=null;
     for(const b of [...new Set([st.current,st.seed])]) {
-      if(hi<b.height||hi-b.height>2048)continue;
+      if(!b||hi<b.height||hi-b.height>2048)continue;
       try {s=await agg.extend(q,b,hi);break;}catch(e){if(e.code!=='ERR_ASSERTION')throw e;}
     }
     // Only the serial maintenance lane can perform a full rebuild after a
@@ -82,7 +104,7 @@ async function inSnapshot(ctx, target, work, rebuild=false) {
     assert(s,'canonical aggregate unavailable');assert.equal(s.from,1);
     assert.equal(s.hash,targetHash);
     const value=await work(s,q);
-    if(hi>=st.current.height||rebuild)st.current=s;
+    if(!st.current||hi>=st.current.height||rebuild)st.current=s;
     return value;
   };
   try {

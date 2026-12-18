@@ -24,6 +24,26 @@ module.exports = app => {
       if (rows.length !== 1) throw Error('HOLD_LOCAL_TIP')
       app.blockchainInfo.tip = {height: Number(rows[0].height), hash: Buffer.from(rows[0].hash, 'hex')}
     }
+    if (app.config.nativeDeployment) {
+      const path = require('node:path')
+      const I = require(path.join(app.config.indexer.path,'lib/native-identity'))
+      const Rpc = require(path.join(app.config.indexer.path,'rpc'))
+      await I.assertCore(new Rpc(app.config.indexer.rpc),app.chain)
+      await I.assertDatabase(app.model,app.chain)
+      app.nativeIdentity = Object.freeze({genesis:require('./app/lib/ordinary-network').genesis(app.chain)})
+    } else if (app.config.blockchain.chain === 'dwtestnet2026') {
+      const assert = require('node:assert/strict')
+      assert(!sealed && process.env.DWE_CLASSIC_TESTNET === '1', 'HOLD_CLASSIC_TESTNET_API_MODE')
+      assert(app.config.middleware.includes('classicTestnetIdentity'), 'HOLD_CLASSIC_TESTNET_API_MIDDLEWARE')
+      const path = require('node:path')
+      const I = require(path.join(app.config.indexer.path, 'lib/classic-testnet'))
+      const Rpc = require(path.join(app.config.indexer.path, 'rpc'))
+      await I.assertCore(new Rpc(app.config.indexer.rpc))
+      await I.assertDatabase(app.model)
+      app.classicTestnetIdentity = Object.freeze({genesis:I.profile.genesis})
+    } else if (process.env.DWE_CLASSIC_TESTNET === '1') {
+      throw Error('HOLD_CLASSIC_TESTNET_API_WRONG_CHAIN')
+    }
     await app.redis.ping()
   })
   const io = new Server({serveClient: false, maxHttpBufferSize: 65536})

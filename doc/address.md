@@ -8,6 +8,8 @@
   - [Address Contract Transactions](#address-contract-transactions)
   - [Address WRC20 Token Transactions](#address-wrc20-token-transactions)
   - [Address UTXO List](#address-utxo-list)
+  - [Paginated Address UTXOs](#paginated-address-utxos)
+  - [Address UTXO CSV Export](#address-utxo-csv-export)
   - [Address Balance History](#address-balance-history)
   - [Address WRC20 Balance History](#address-wrc20-balance-history)
 
@@ -898,6 +900,8 @@ GET /address/QXUANYANRVAeX2Tomy9W1FTV6LQxWiNc99/wrc20-txs/fe59cbc1704e89a6985714
 
 ## Address UTXO List
 
+Legacy unpaginated endpoint. For large addresses, prefer the paginated endpoint below.
+
 **Request URL**
 ```
 GET /address/:address/utxo
@@ -960,7 +964,27 @@ GET /address/:address/utxo
 ```
 
 
+## Paginated Address UTXOs
+
+**Request URL**
+```
+GET /address/:address/utxo-page
+```
+
+Available in ordinary indexed deployments. Select one address. Use `page=0&pageSize=25` (default 25, maximum 100). Other supported pagination aliases are described in the README. The result contains `height`, `blockHash`, `totalCount`, `totalValue` (exact atomic-unit string), and `utxos` (an array of output objects). Each response is a live read-only snapshot; consecutive pages can change as blocks arrive.
+
+## Address UTXO CSV Export
+
+**Request URL**
+```
+GET /address/:address/utxo-export
+```
+
+Available in ordinary indexed deployments. Returns a CSV attachment, not JSON, from a single read-only snapshot. The CSV `valueWage` column is in WAGE, not atomic units. The maximum full export is 100,000 outputs; larger requests return HTTP 413. Use paginated UTXO results for larger addresses. The response carries `X-Expected-CSV-Rows`, `X-UTXO-Total-Atomic`, `X-UTXO-Height` and `X-UTXO-Block-Hash` headers. Export rate limits apply.
+
 ## Address Balance History
+
+For ordinary indexed deployments the bounded newest-first window at offset zero allows up to 1,000 rows. Other pages retain the ordinary 100-row limit. When ranked history is enabled, an API-issued `anchor` can be reused across pages of the same history query; a stale or invalidated anchor must be refreshed from the first page.
 
 **Request URL**
 ```

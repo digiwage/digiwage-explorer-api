@@ -46,9 +46,12 @@
 
 
 ## API Endpoint
-* `https://api.digiwage.org/api/` for mainnet
-* `http://194.163.172.250:7001/api/` for testnet
+Public REST API base URLs are deployment configuration, not chain parameters. Set `DWE_PUBLIC_API_BASE_MAINNET` and/or `DWE_PUBLIC_API_BASE_TESTNET` in the UI server runtime environment only after verifying the corresponding HTTPS ingress and network identity. Leave unconfigured networks unpublished. These values describe the public REST ingress; do not substitute the internal API connection URL or the limited browser proxy.
 
+
+### Public read-only ingress profile
+
+The accepted DigiWage public ingress exposes discovery at the configured base URL and only `GET`/`HEAD` for `info`, `block/{height-or-hash}`, `tx/{txid}`, and `address/{address}` relative to that base. Query parameters and writes are denied. Rate limits apply. All other resources and pagination/filter parameters in this reference are internal capabilities, not promises of public access. Deployments may expose fewer capabilities.
 
 ## Pagination Parameters
 

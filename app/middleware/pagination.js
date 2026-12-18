@@ -8,7 +8,7 @@ function integer(value) {
   return typeof value === 'string' && /^\d{1,16}$/.test(value) ? Number(value) : NaN
 }
 
-module.exports = ({defaultPageSize = MAX_LIMIT, recentHistoryWindow = false} = {}) => async function pagination(ctx, next) {
+module.exports = ({defaultPageSize = MAX_LIMIT, recentHistoryWindow = false, rankedHistory = false, unspentPage = false} = {}) => async function pagination(ctx, next) {
   if (!['GET', 'POST'].includes(ctx.method)) return next()
 
   const input = ctx.method === 'GET' ? ctx.query : ctx.request.body
@@ -42,7 +42,7 @@ module.exports = ({defaultPageSize = MAX_LIMIT, recentHistoryWindow = false} = {
   const maxLimit = recentHistoryWindow && ctx.method === 'GET' && offset === 0 && newestFirst ? 1000 : MAX_LIMIT
   if (incomplete || groups.length > 1 || !Number.isSafeInteger(limit) ||
       limit < 1 || limit > maxLimit || !Number.isSafeInteger(offset) ||
-      offset < 0 || offset > MAX_OFFSET) {
+      offset < 0 || (offset > MAX_OFFSET && !((rankedHistory || unspentPage) && ctx.state.address?.rawAddresses.length === 1))) {
     if (/^\/wrc20\/(?:[^/]+\/)?txs\/?$/.test(ctx.path || '')) {
       ctx.status = 400
       ctx.body = {error: 'TOKEN_EVENT_PAGINATION_LIMIT'}

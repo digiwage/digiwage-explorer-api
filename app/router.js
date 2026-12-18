@@ -4,16 +4,23 @@ module.exports = app => {
   const blockFilterMiddleware = middleware.blockFilter()
   const contractMiddleware = middleware.contract()
   const paginationMiddleware = middleware.pagination()
-  const verificationLimit = middleware.routeLimit({name: 'verify', ...app.config.verification.ratelimit}, app)
   const exportLimit = middleware.routeLimit({name: 'export', ...app.config.csvExport.ratelimit}, app)
+  const classicTestnet = app.config.blockchain.chain === 'dwtestnet2026' && process.env.DWE_PRIVATE_DEPLOYMENT !== '1'
+  const nativeHistory = require('./lib/ordinary-network').native(app.config.blockchain.chain)
+  const rankedHistory = nativeHistory && process.env.DWE_ADDRESS_HISTORY === '1'
+  if (rankedHistory) {
+    router.get('/address/:address/history-chart', addressMiddleware, controller.address.historyChart)
+    router.get('/address/:address/history-export/:kind(txs|balance|wrc20|wrc721)', exportLimit, addressMiddleware, controller.address.historyExport)
+  }
+  const verificationLimit = middleware.routeLimit({name: 'verify', ...app.config.verification.ratelimit}, app)
 
   // Live mainnet uses the ordinary indexer, not the private checkpoint journal.
-  if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' || app.config.blockchain.chain === 'digiwage') {
+  if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' || app.config.blockchain.chain === 'digiwage' || classicTestnet) {
     router.get('/explorer-features/contracts', controller.explorerFeatures.contracts)
     router.get('/explorer-features/logs', controller.explorerFeatures.logs)
     router.get('/explorer-features/token-events', controller.explorerFeatures.tokenEvents)
   }
-  if (process.env.DWE_PRIVATE_DEPLOYMENT !== '1' && app.config.blockchain.chain === 'digiwage') {
+  if (process.env.DWE_PRIVATE_DEPLOYMENT !== '1' && (app.config.blockchain.chain === 'digiwage' || classicTestnet)) {
     router.get('/explorer-features/token-inventory', controller.explorerFeatures.tokenInventory)
     router.get('/explorer-features/nft-owner', controller.explorerFeatures.indexedNftOwner)
     router.get('/explorer-features/wallet-inventory', controller.explorerFeatures.walletInventory)
@@ -119,7 +126,7 @@ module.exports = app => {
   )
   router.get(
     '/address/:address/txs',
-    addressMiddleware, paginationMiddleware, blockFilterMiddleware,
+    addressMiddleware, rankedHistory ? middleware.pagination({rankedHistory}) : paginationMiddleware, blockFilterMiddleware,
     controller.address.transactions
   )
   router.get(
@@ -167,6 +174,10 @@ module.exports = app => {
     addressMiddleware, middleware.pagination({defaultPageSize: 25}), blockFilterMiddleware,
     controller.address.internalTransactions
   )
+  if (nativeHistory) {
+    router.get('/address/:address/utxo-page', addressMiddleware, middleware.pagination({defaultPageSize:25,unspentPage:true}), controller.address.utxoPage)
+    router.get('/address/:address/utxo-export', exportLimit, addressMiddleware, controller.address.utxoExport)
+  }
   router.get(
     '/address/:address/utxo',
     addressMiddleware,
@@ -174,8 +185,8 @@ module.exports = app => {
   )
   router.get(
     '/address/:address/balance-history',
-    addressMiddleware, app.config.blockchain.chain === 'digiwage' && process.env.DWE_PRIVATE_DEPLOYMENT !== '1'
-      ? middleware.pagination({recentHistoryWindow: true}) : paginationMiddleware,
+    addressMiddleware, nativeHistory
+      ? middleware.pagination({recentHistoryWindow: true, rankedHistory}) : paginationMiddleware,
     controller.address.balanceHistory
   )
   router.get(

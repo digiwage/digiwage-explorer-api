@@ -91,7 +91,7 @@ async function run() {
   const a=new AddressService()
   const rows=[out(tip-99,true,11),out(tip-100,true,13),out(tip,false,23),out(0xffffffff,true,29)]
     .map((row,i)=>({...row,outputIndex:i,outputTransaction:{id:Buffer.alloc(32,i)},address:{string:'fixture'},scriptPubKey:Buffer.alloc(1)}))
-  a.app={Sequelize:{Op},blockchainInfo:{tip:{height:tip}}}
+  a.app={chain:{name:'legacytest'},Sequelize:{Op},blockchainInfo:{tip:{height:tip}}}
   a.ctx={state:{},service:{balance:{getGeneratedOutputMaturity:async()=>100}},model:{Address:{},Transaction:{},TransactionOutput:{findAll:async()=>rows}}}
   let utxos=await a.getUTXO([7])
   assert.deepEqual(utxos.map(x=>x.isImmature),[true,false,false,null])
@@ -99,11 +99,25 @@ async function run() {
   a.ctx.service.balance.getGeneratedOutputMaturity=async()=>null
   assert.deepEqual((await a.getUTXO([7])).map(x=>x.isImmature),[null,null,null,null])
   console.log('PASS unknown-network UTXO maturity not asserted')
+  for (const [name,maturity] of [['digiwage',100],['dwtestnet2026',10]]) {
+    a.app.chain={name}
+    a.ctx.service.balance.getGeneratedOutputMaturity=async()=>maturity
+    a.ctx.assert=(v,code,msg)=>assert.ok(v,msg)
+    a.ctx.model.QueryTypes={SELECT:'SELECT'}
+    a.ctx.model.query=async(sql,opts)=>{
+      assert.match(sql,/FORCE INDEX \(address\)/)
+      assert.deepEqual(opts.replacements,[7])
+      return [out(tip-maturity+1,true,11),out(tip-maturity,true,13),out(tip,false,23),out(0xffffffff,true,29)].map((row,i)=>({transactionId:Buffer.alloc(32,i),outputIndex:i,scriptPubKey:Buffer.alloc(1),address:'fixture',value:row.value.toString(),isStake:Number(row.isStake),blockHeight:row.blockHeight}))
+    }
+    assert.deepEqual((await a.getUTXO([7])).map(x=>x.isImmature),[true,false,false,null])
+    console.log('PASS '+name+' indexed UTXO maturity boundary and pending unknown')
+  }
+
   const c=new AddressController()
   c.ctx={state:{address:{addressIds:[7]}},service:{address:{getUTXO:async()=>utxos}}}
   await c.utxo()
   assert.deepEqual(c.ctx.body.map(x=>x.isImmature),[true,false,false,null])
   console.log('PASS API controller serializes additive metadata')
-  console.log('PASS 11 MATURITY FIXTURES (MOCK SQL AND ORM)')
+  console.log('PASS 13 MATURITY FIXTURES (MOCK SQL AND ORM)')
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

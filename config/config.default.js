@@ -1,4 +1,13 @@
-if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' && !process.env.CREDENTIALS_DIRECTORY) {
+if (process.env.DWE_NATIVE_DEPLOYMENT === '1') {
+  if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' || process.env.DWE_CLASSIC_TESTNET === '1') throw Error('Conflicting deployment modes')
+  const p = require('node:path')
+  const indexerPath = process.env.DWE_INDEXER_PATH
+  if (!indexerPath || !p.isAbsolute(indexerPath)) throw Error('Absolute DWE_INDEXER_PATH required')
+  const config = require(p.join(indexerPath,'lib/native-config'))
+  Object.assign(exports,config.api(config.load(),indexerPath))
+  exports.httpclient = {useHttpClientNext:true}
+  exports.security = {csrf:{enable:false}}
+} else if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' && !process.env.CREDENTIALS_DIRECTORY) {
   // Mainnet private legacy checkpoint configuration. No credential defaults.
   'use strict'
   const assert = require('node:assert/strict')
@@ -11,7 +20,7 @@ if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' && !process.env.CREDENTIALS_DIREC
   exports.httpclient = {useHttpClientNext: true}
   exports.keys = c.keys
   exports.security = {csrf: {enable:false}}
-  exports.middleware = ['requestPolicy','ratelimit']
+  exports.middleware = ['historyAvailability', 'requestPolicy', 'ratelimit']
   exports.requestPolicy = {publicOrigin: null, genesis: require('../../indexer/config/mainnet-history-profile.json').genesis}
   exports.redis = {client:{host:'redis',port:6379,password:c.redisPassword,db:0}}
   exports.sequelize = {dialect:'mysql',database:'dw_explorer3_main_000009f854e7',host:'mysql',port:3306,username:'dwe3m_api',password:c.dbPassword,pool:{max:4,min:0,acquire:15000,idle:10000}}
@@ -58,7 +67,7 @@ if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' && !process.env.CREDENTIALS_DIREC
     csrf: {enable: false}
   }
 
-  exports.middleware = deployment ? ['requestPolicy', 'ratelimit'] : ['ratelimit']
+  exports.middleware = deployment ? ['historyAvailability', 'requestPolicy', 'ratelimit'] : ['historyAvailability', 'ratelimit']
   if (deployment) exports.requestPolicy = {publicOrigin: deployment.publicOrigin, genesis: require('../../indexer/lib/new-testnet-profile.json').genesis}
 
   exports.redis = {
@@ -111,6 +120,10 @@ if (process.env.DWE_PRIVATE_DEPLOYMENT === '1' && !process.env.CREDENTIALS_DIREC
 
 const path = require('path')
 
+if (process.env.DWE_CLASSIC_TESTNET === '1') {
+  exports.middleware = [...exports.middleware, 'classicTestnetIdentity']
+}
+
 // Request bodies: contract verification submits whole source trees
 exports.bodyParser = {
   jsonLimit: '3mb',
@@ -154,3 +167,5 @@ exports.csvExport = {
 exports.statistics = {
   daysPerRun: 60
 }
+
+if (exports.nativeDeployment) exports.verification.compilerDir = path.join(path.dirname(exports.rundir),'solc')
