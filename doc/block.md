@@ -16,40 +16,44 @@ GET /block/:hash
 
 **Request**
 ```
-GET /block/400000
-GET /block/14f9d58d8f96d3a685808a8be3e5f2743dd71cb1af54fb8a134b9a1bc8bc20b8
+GET /block/3597000
+GET /block/e6166facb4570970849599898f8910f8e8b8a7984551e8ed90184d58e920f5b5
 ```
 
 **Response**
 ```json
 {
-  "hash": "14f9d58d8f96d3a685808a8be3e5f2743dd71cb1af54fb8a134b9a1bc8bc20b8",
-  "height": 400000,
-  "version": 536870912,
-  "prevHash": "186d8797fc3280174c0dec83457c8a1e8c1bbd003baf930efce6f23d6cf2ac5a",
-  "nextHash": "69e8f78ded5eb2f53f28b7bcde1a4299a61d9cde89d2a8a6c8ff2793fc777119",
-  "merkleRoot": "93ce673230dbdd33c90fceca4a1504a8a40aa8ae51464f6f00848d239f08e0b8",
-  "timestamp": 1561809392,
-  "bits": "1a0aa152",
+  "hash": "e6166facb4570970849599898f8910f8e8b8a7984551e8ed90184d58e920f5b5",
+  "height": 3597000,
+  "version": 6,
+  "prevHash": "61f3d4db6d0651f6e59c4dadbe4db36daebae9cc86ddac10f328e746089ab7b0",
+  "nextHash": "023bdfea4bd52ced182d140d0f98763c251a65627d3509c13f8d1ba7b38d751f",
+  "merkleRoot": "15e36e037e6d15628e0ae08ed33d6b36caa91d94211509ecbac63a2666b8b3f5",
+  "timestamp": 1798203855,
+  "bits": "1b0be33a",
   "nonce": 0,
-  "hashStateRoot": "ff18f1a8d8e6584f8f2c2e921257fd245668de5fb37c8d0800de675eaf673d21",
-  "hashUTXORoot": "9e729950c184acd011471252a0c1a4bc279cd4c1e86d543bead4af6df787b2dd",
-  "prevOutStakeHash": "9ed785ab666b13becffa83dc2aecc17a80cb434d4ba9670be455e15e730a2d2d",
-  "prevOutStakeN": 1,
-  "signature": "3044022027bb84b9e75477f3ca81c2bd12612593aa91daeafdb99feef7bbd2b560fb16ba022049e9af798574c8cfc70cd145d9cb223beff9ebf3576eada1c508e21c4edade46",
-  "chainwork": "0000000000000000000000000000000000000000000001130f72ecb5f976a847",
+  "hashStateRoot": "9514771014c9ae803d8cea2731b2063e83de44802b40dce2d06acd02d0ff65e9",
+  "hashUTXORoot": "21b463e3b52f6201c0ad6c991be0485b6ef8c092e64583ffa655cc1b171fe856",
+  "prevOutStakeHash": "271142305834de03f2d94c4a31aca6259a4ba0633753b83db81a86bee4e0bcba",
+  "prevOutStakeN": 2,
+  "signature": "3044022007981108c58af248fdefa7405a617357bc3f24dad35e3fdab49f11ccd9042eae0220237fbee43e1913b352dd93ab8cf7bd11dad2cf8256a001ee11d0ea567e820df4",
+  "chainwork": "00000000000000000000000000000000000000000000001dc25b1ef2493d2438",
   "flags": "proof-of-stake",
-  "interval": 16,
-  "size": 926,
-  "weight": 3596,
+  "interval": 150,
+  "size": 620,
+  "weight": 2372,
   "transactions": [
-    "50c7c324f59729da9b30f72cda43de64ef69fa7b617428c69cd1946931ff40b2",
-    "89a16f4ce26db8029a835df02f46e0416fe729eee1da8b95225cb35a30fc78f9"
+    "69ce24298728fa869cd43862a0639e28147fe8e2da52314373974ac2da6b1277",
+    "f4f0ff380e038544b442a957f60e5a3fb0b6c088ade5979c84bf073fddd6a3a5"
   ],
-  "miner": "Qhyek8Kn36vCKSdkcmbSFdR1XfKRKGX6hP",
-  "difficulty": 1578241.9071624815,
-  "reward": "400000000",
-  "confirmations": 5970
+  "miner": "DRSGC8D5jU1wtvoiasKLiU1fZUXcLezzCY",
+  "difficulty": 5512.885634849936,
+  "reward": "750000000",
+  "fees": "0",
+  "minted": "750000000",
+  "gasUsed": 0,
+  "stakeWeight": "91253000000",
+  "confirmations": 623
 }
 ```
 
@@ -84,72 +88,81 @@ GET /blocks
 
 **Request**
 ```
-GET /blocks?date=2019-01-01
+GET /blocks?date=2026-12-25
 ```
 
 **Response**
 ```json
 [
   {
-    "hash": "7c22bfc2192145e1db6d9c1492a0697ef7d23893798c454433fab3bcc2c2b35d",
-    "height": 292738,
-    "timestamp": 1546387072,
-    "interval": 208,
-    "size": 1668,
-    "transactionCount": 5,
-    "miner": "QiRx4CWwVHNqWf3dLW12kcnwRovSw8w9K6",
-    "reward": "402883776"
-  },
-  {
-    "hash": "27687c6f8a9ad7db5d278db9326f3ac9a0b701a851b29fe81b779f95ff759056",
-    "height": 292737,
-    "timestamp": 1546386864,
-    "interval": 496,
-    "size": 3178,
-    "transactionCount": 5,
-    "miner": "QYHV93kbN9osowPHTWHjeYzgrmZasdatov",
-    "reward": "404394122"
-  },
-  {
-    "hash": "37051ffc1e77a552994a6700bc32a778196f2f7165d07b4df020b134bf662021",
-    "height": 292736,
-    "timestamp": 1546386368,
-    "interval": 64,
-    "size": 928,
+    "hash": "db56d660fff38de08af858e8fe2c512dc103e1ed9d7dee9f5f2eaeb0d8fe30da",
+    "height": 3597622,
+    "timestamp": 1798241625,
+    "interval": 15,
+    "size": 620,
     "transactionCount": 2,
-    "miner": "QdB6krR2kgssX7xnx8E9JPrRktfSBRBrEa",
-    "reward": "400000000"
-  },
-  // ... 592 more items ...
-  {
-    "hash": "ed3d13dcc7b91ec384a034c32ff701b874977c06abf25fe5e621a390e147f7f7",
-    "height": 292142,
-    "timestamp": 1546301312,
-    "interval": 16,
-    "size": 1152,
-    "transactionCount": 3,
-    "miner": "Qgdj4FrXXxLVkxPDYtFNNGZNd9TJrNjtpM",
-    "reward": "404833647"
+    "miner": "D5vXNr5peP9HYgnuN7BU3iFxbC5Vci13DP",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "19461875000"
   },
   {
-    "hash": "0fe877ba6c90dfc7de1411e8f69378ddf94aaff718c21d11577661ad82898da1",
-    "height": 292141,
-    "timestamp": 1546301296,
-    "interval": 32,
-    "size": 1597,
-    "transactionCount": 4,
-    "miner": "QNLZS9sVUTTZZQ6UfaDnAwTQifbKWFZwmP",
-    "reward": "407149600"
+    "hash": "1dc5228de00902cd32d92b76e7248a450a1a405bcce0b6b9c794da2ce25c32f0",
+    "height": 3597621,
+    "timestamp": 1798241610,
+    "interval": 15,
+    "size": 620,
+    "transactionCount": 2,
+    "miner": "DTAYgpJ8pShd9KU6VEteXQJwbNc4CtDv3j",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "25005208334"
   },
   {
-    "hash": "4a6f69b82f578c4edceaf03f0015f8ccc1ef613181ec69c64f95cc44e4c6ddc2",
-    "height": 292140,
-    "timestamp": 1546301264,
-    "interval": 512,
-    "size": 2008,
-    "transactionCount": 6,
-    "miner": "QgYB6x5RQBGgGL2R7Qe6WJAsUE4ZkdBj7Z",
-    "reward": "422733104"
+    "hash": "b6d5d685cd5f29f0ebf8de70270dd209ad9f245634b670cb629f905d7c056c20",
+    "height": 3597620,
+    "timestamp": 1798241595,
+    "interval": 60,
+    "size": 576,
+    "transactionCount": 2,
+    "miner": "DJiubczPDatDPiPjM3DeR5TjVYKQw44ntA",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "12883625000"
+  },
+  {
+    "hash": "0c832395a1ee327a9040c1ea188195b9127841cc8e32de59df1af929c3777aa6",
+    "height": 3597619,
+    "timestamp": 1798241535,
+    "interval": 30,
+    "size": 620,
+    "transactionCount": 2,
+    "miner": "DRSGC8D5jU1wtvoiasKLiU1fZUXcLezzCY",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "47947000000"
+  },
+  {
+    "hash": "c6846435f8dddb10df8b555028ab58d9c0684eea812b648ff01ac94f8781f988",
+    "height": 3597618,
+    "timestamp": 1798241505,
+    "interval": 45,
+    "size": 620,
+    "transactionCount": 2,
+    "miner": "DRSGC8D5jU1wtvoiasKLiU1fZUXcLezzCY",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "45438000000"
   }
 ]
 ```
@@ -194,54 +207,74 @@ GET /recent-blocks?count=5
 ```json
 [
   {
-    "hash": "cda36eef9029d120c6f0ba34392954aa2a929643f33a791d7f47332721a7ab86",
-    "height": 405981,
-    "timestamp": 1562661728,
-    "interval": 32,
-    "size": 882,
+    "hash": "db56d660fff38de08af858e8fe2c512dc103e1ed9d7dee9f5f2eaeb0d8fe30da",
+    "height": 3597622,
+    "timestamp": 1798241625,
+    "interval": 15,
+    "size": 620,
     "transactionCount": 2,
-    "miner": "QX8U4uMCaQzoLv6rcBvN4dBk9xYPi8TkcR",
-    "reward": "400000000"
+    "miner": "D5vXNr5peP9HYgnuN7BU3iFxbC5Vci13DP",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "19461875000"
   },
   {
-    "hash": "ca51ad6bcf5c300f8ffce4847dbe881b54cfac886746f09dc41e9323447f2ca2",
-    "height": 405980,
-    "timestamp": 1562661696,
-    "interval": 112,
-    "size": 1151,
-    "transactionCount": 3,
-    "miner": "QQrm6av1tWtTmvkTpft3FygcmLFcrEWGWk",
-    "reward": "400090427"
+    "hash": "1dc5228de00902cd32d92b76e7248a450a1a405bcce0b6b9c794da2ce25c32f0",
+    "height": 3597621,
+    "timestamp": 1798241610,
+    "interval": 15,
+    "size": 620,
+    "transactionCount": 2,
+    "miner": "DTAYgpJ8pShd9KU6VEteXQJwbNc4CtDv3j",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "25005208334"
   },
   {
-    "hash": "e7f60b634158ae80347ca84d30388f0b7c48563dcfa9183a4a33c755668636fb",
-    "height": 405979,
-    "timestamp": 1562661584,
-    "interval": 80,
-    "size": 1406,
-    "transactionCount": 3,
-    "miner": "QXDkSQAFEneCaPMC4ML6w8kmcrYxhsz4Qv",
-    "reward": "402233609"
+    "hash": "b6d5d685cd5f29f0ebf8de70270dd209ad9f245634b670cb629f905d7c056c20",
+    "height": 3597620,
+    "timestamp": 1798241595,
+    "interval": 60,
+    "size": 576,
+    "transactionCount": 2,
+    "miner": "DJiubczPDatDPiPjM3DeR5TjVYKQw44ntA",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "12883625000"
   },
   {
-    "hash": "96adbe135480a585372a67739a3d64d593f7c826c5542e9c5f156de711a7df81",
-    "height": 405978,
-    "timestamp": 1562661504,
-    "interval": 320,
-    "size": 11337,
-    "transactionCount": 7,
-    "miner": "QhUdHBgHcW7rTYxtzbs3By4nz9sggE5EbV",
-    "reward": "408284149"
+    "hash": "0c832395a1ee327a9040c1ea188195b9127841cc8e32de59df1af929c3777aa6",
+    "height": 3597619,
+    "timestamp": 1798241535,
+    "interval": 30,
+    "size": 620,
+    "transactionCount": 2,
+    "miner": "DRSGC8D5jU1wtvoiasKLiU1fZUXcLezzCY",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "47947000000"
   },
   {
-    "hash": "9b3dab86fd71d24cb144ae44d8106241b52b9cc2c68a9924e1a371eb897ed4fe",
-    "height": 405977,
-    "timestamp": 1562661184,
-    "interval": 240,
-    "size": 1852,
-    "transactionCount": 5,
-    "miner": "QWKsTwTkH5n2qp1ivWp6ropknSsqKj9NXY",
-    "reward": "400409061"
+    "hash": "c6846435f8dddb10df8b555028ab58d9c0684eea812b648ff01ac94f8781f988",
+    "height": 3597618,
+    "timestamp": 1798241505,
+    "interval": 45,
+    "size": 620,
+    "transactionCount": 2,
+    "miner": "DRSGC8D5jU1wtvoiasKLiU1fZUXcLezzCY",
+    "reward": "750000000",
+    "fees": "0",
+    "minted": "750000000",
+    "gasUsed": 0,
+    "stakeWeight": "45438000000"
   }
 ]
 ```

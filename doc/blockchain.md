@@ -16,11 +16,10 @@ GET /info
 **Response**
 ```json
 {
-  "height": 405961,
-  "supply": 101603844,
-  "circulatingSupply": 95853844,
-  "netStakeWeight": 1095728543244388,
-  "feeRate": 0.00401787,
+  "height": 3597622,
+  "supply": 78137625,
+  "netStakeWeight": 801569089545547,
+  "feeRate": 0.004,
   "dgpInfo": {
     "maxBlockSize": 2000000,
     "minGasPrice": 40,
@@ -39,7 +38,7 @@ GET /supply
 
 **Response**
 ```json
-101603852
+78137625
 ```
 
 
@@ -52,5 +51,5 @@ GET /total-max-supply
 
 **Response**
 ```json
-107822406.25
+120000000
 ```

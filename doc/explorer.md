@@ -425,7 +425,7 @@ block filters.
   "transactions": [{
     "transactionId": "64hex", "outputIndex": 1, "logIndex": 0,
     "blockHeight": 2425, "blockHash": "64hex", "timestamp": 1796306565,
-    "token": {"address": "40hex", "name": "QRC TEST", "symbol": "QTC", "decimals": 8},
+    "token": {"address": "40hex", "name": "E2E Token", "symbol": "E2E", "decimals": 8},
     "from": "base58 | 40hex contract | null (mint)", "fromHex": "40hex (contracts only)",
     "to": "base58 | 40hex contract | null (burn)", "toHex": "40hex (contracts only)",
     "value": "100000000",

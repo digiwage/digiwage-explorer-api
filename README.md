@@ -2,6 +2,9 @@
 
 * [Pagination Parameters](#pagination-parameters)
 * [Block / Timestamp Filter Parameters](#block--timestamp-filter-parameters)
+
+Examples in the docs are real responses: block and chain examples come from DigiWage mainnet, address, transaction, contract and token examples from DigiWage testnet (`t...` addresses). Amounts are in the smallest unit (1 WAGE = 100000000).
+
 * [Blockchain](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/blockchain.md)
   * [Blockchain Information](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/blockchain.md#Blockchain-Information)
   * [Supply](https://github.com/digiwage/digiwage-explorer-api/blob/main/doc/blockchain.md#Supply)

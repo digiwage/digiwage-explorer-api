@@ -35,123 +35,46 @@ GET /wrc20
 
 **Request**
 ```
-GET /wrc20?limit=10&offset=0
+GET /wrc20?limit=3&offset=0
 ```
 
 **Response**
 ```json
 {
-  "totalCount": 184,
+  "totalCount": 10,
   "tokens": [
     {
-      "address": "EfDYuWmSUbZPaAe2qzeWurcDGobSnhYa6F",
-      "addressHex": "f2033ede578e17fa6231047265010445bca8cf1c",
-      "name": "QCASH",
-      "symbol": "QC",
+      "address": "60484f3f37345afd33b9e5a3319faf2127f7ae5d",
+      "addressHex": "60484f3f37345afd33b9e5a3319faf2127f7ae5d",
+      "name": "E2E Token",
+      "symbol": "E2E",
       "decimals": 8,
-      "totalSupply": "1000000000000000000",
+      "totalSupply": "100000000000000",
       "version": null,
-      "holders": 22612,
-      "transactions": 133347
+      "holders": 8,
+      "transactions": 8
     },
     {
-      "address": "EgLnhSREpcpnrmSHp3uKQT1nPjhiV7DEx9",
-      "addressHex": "fe59cbc1704e89a698571413a81f0de9d8f00c69",
-      "name": "INK Coin",
-      "symbol": "INK",
-      "decimals": 9,
-      "totalSupply": "1000000000000000000",
-      "version": null,
-      "holders": 33588,
-      "transactions": 75033
-    },
-    {
-      "address": "ERPLiez3T9MQ21tz9B8kLmajK7xQWrkS6B",
-      "addressHex": "5a4b7889cad562d6c099bf877c8f5e3d66d579f8",
-      "name": "FENIX.CASH",
-      "symbol": "FENIX",
-      "decimals": 18,
-      "totalSupply": "432000000000000000000000000",
-      "version": null,
-      "holders": 58118,
-      "transactions": 60343
-    },
-    {
-      "address": "ER8xXcVq6HmXLfPUKmQpusvtxoHoAM9uC3",
-      "addressHex": "57931faffdec114056a49adfcaa1caac159a1a25",
-      "name": "SpaceCash",
-      "symbol": "SPC",
+      "address": "3a3107d6b56eda6c294afc365f437e7722c31719",
+      "addressHex": "3a3107d6b56eda6c294afc365f437e7722c31719",
+      "name": "Burn Void V5 Regression",
+      "symbol": "BVV5",
       "decimals": 8,
-      "totalSupply": "100000000000000000",
+      "totalSupply": "99800000000",
       "version": null,
-      "holders": 12375,
-      "transactions": 50625
+      "holders": 1,
+      "transactions": 3
     },
     {
-      "address": "ESxZUjVBnbeeEyx7E1WhwviAujfRmfCgjU",
-      "addressHex": "6b8bf98ff497c064e8f0bde13e0c4f5ed5bf8ce7",
-      "name": "Bodhi Token",
-      "symbol": "BOT",
+      "address": "a468ab633c96ad09516b20edb1010a6890735c4c",
+      "addressHex": "a468ab633c96ad09516b20edb1010a6890735c4c",
+      "name": "Burn Boolean V5 Regression",
+      "symbol": "BBV5",
       "decimals": 8,
-      "totalSupply": "10000000000000000",
+      "totalSupply": "99800000000",
       "version": null,
-      "holders": 33219,
-      "transactions": 49624
-    },
-    {
-      "address": "EfFoUtTKMVcWHKJeByQate1jdCkYTXHaBC",
-      "addressHex": "f2703e93f87b846a7aacec1247beaec1c583daa4",
-      "name": "Hyperpay",
-      "symbol": "HPY",
-      "decimals": 8,
-      "totalSupply": "265000000000000000",
-      "version": null,
-      "holders": 7269,
-      "transactions": 42171
-    },
-    {
-      "address": "EPr1RrYoNpHPiHFV1R1mHjJf6TfzFJXuTd",
-      "addressHex": "49665919e437a4bedb92faa45ed33ebb5a33ee63",
-      "name": "AWARE Token",
-      "symbol": "AWR",
-      "decimals": 8,
-      "totalSupply": "100000000000000000",
-      "version": "1.0",
-      "holders": 1967,
-      "transactions": 37871
-    },
-    {
-      "address": "EZRg6Xhqe3V7Sva29irwZHj9LwcoknARtR",
-      "addressHex": "b27d7bf95b03e02b55d5eb63d3f1692762101bf9",
-      "name": "Halal Chain",
-      "symbol": "HLC",
-      "decimals": 9,
-      "totalSupply": "1000000000000000000",
-      "version": null,
-      "holders": 5404,
-      "transactions": 30136
-    },
-    {
-      "address": "EMUWzpCfRZbgyQZd6oHdkXsuaJgVy8ncdL",
-      "addressHex": "2f65a0af11d50d2d15962db39d7f7b0619ed55ae",
-      "name": "MED TOKEN",
-      "symbol": "MED",
-      "decimals": 8,
-      "totalSupply": "1000000000000000000",
-      "version": null,
-      "holders": 4801,
-      "transactions": 27933
-    },
-    {
-      "address": "ETdR6C6aeX5MqCkNBYNBdTPa5rEdc1khne",
-      "addressHex": "72e531e37c31ecbe336208fd66e93b48df3af420",
-      "name": "Luna Stars",
-      "symbol": "LSTR",
-      "decimals": 8,
-      "totalSupply": "3800000000000000000",
-      "version": null,
-      "holders": 13374,
-      "transactions": 26867
+      "holders": 1,
+      "transactions": 3
     }
   ]
 }
@@ -203,63 +126,63 @@ GET /wrc20/:token/txs
 
 **Request**
 ```
-GET /wrc20/f2033ede578e17fa6231047265010445bca8cf1c/txs?limit=5&offset=0
+GET /wrc20/60484f3f37345afd33b9e5a3319faf2127f7ae5d/txs?limit=5&offset=0
 ```
 
 **Response**
 ```json
 {
-  "totalCount": 133563,
+  "totalCount": 8,
   "transactions": [
     {
-      "transactionId": "56a76c38966c663bafef3247c2475af45c8d1c81adaa7a27773b05853063d06f",
+      "transactionId": "a6d3f02bc3069a7db97d49df74b60aefd3bd428f20ffde70e0fc0017a323d2d9",
       "outputIndex": 0,
-      "blockHeight": 408403,
-      "blockHash": "7feac3a08ae8f5561c39e3c1a9c4c5d79c124bf8d79a671145db6933fdb08266",
-      "timestamp": 1563009408,
-      "from": "QWSTGRwdScLfdr6agUqR4G7ow4Mjc4e5re",
-      "to": "QanTJBm9NTXqiFYNe9rWLi3dJPSTfoHZrL",
-      "value": "373300000000"
+      "blockHeight": 33896,
+      "blockHash": "fb02fa19a6cd9b5c4dbfc39be56b8175237c3fa5e7cbccc31744da7ba8577e7d",
+      "timestamp": 1797277560,
+      "from": "tHWuGzpGNwhXxZYvNH3B3fx7WJfkcgLY6s",
+      "to": "tRMXGdyFwosWtS1JL1KsJ9swFvBRU7gcRo",
+      "value": "1250000000"
     },
     {
-      "transactionId": "b3cff5534d7e7720edb177b0cf36fad1c6839926116bc39175e48ef541b0718a",
+      "transactionId": "2ae9941e6eed9165a37a18c1146f5cace815f59b2ed2776d167169f8c3985178",
       "outputIndex": 0,
-      "blockHeight": 408402,
-      "blockHash": "f74fa86a8bb9eee226eebcdac76e10e25f966b791bc05b2ab16db9e00b396af6",
-      "timestamp": 1563009328,
-      "from": "QUZ6sqXN5dXWUAQniy9uPVpC3QjyXhoznz",
-      "to": "QhXS93hPpUcjoDxo192bmrbDubhH5UoQDp",
-      "value": "143458584740"
+      "blockHeight": 33891,
+      "blockHash": "f3a847587dee3c0740dd95c49a44e3cd30e448abff96dad02662ffc57050ea69",
+      "timestamp": 1797277240,
+      "from": "tJPnS5jsE2kp7Vvqp89bL5eUsZukZE4Ej5",
+      "to": "tHWuGzpGNwhXxZYvNH3B3fx7WJfkcgLY6s",
+      "value": "100000000000"
     },
     {
-      "transactionId": "8b79a1fc8f1381ff05fcc4f53430a6be072ca4ba5148037a48ab2b330b66dc60",
+      "transactionId": "20643cca1a1be27cef05b79f18677b4d2a17194d7b57f2505d40252469c6226d",
       "outputIndex": 0,
-      "blockHeight": 408402,
-      "blockHash": "f74fa86a8bb9eee226eebcdac76e10e25f966b791bc05b2ab16db9e00b396af6",
-      "timestamp": 1563009328,
-      "from": "QaDcm9UeGveyVWY9UiNRN9cTsFMe8v2k2t",
-      "to": "QhXS93hPpUcjoDxo192bmrbDubhH5UoQDp",
-      "value": "1097495687249"
+      "blockHeight": 33855,
+      "blockHash": "1bf9f6015f5fa89e250b4567619b6e3cf0620e0b13cff0c960540dea04ccea48",
+      "timestamp": 1797275995,
+      "from": "tRMSfZwg8fhmPcKGMao5ngtvhJKzigfJDt",
+      "to": "tKm8GApV8rrnVpAKtm7CBJCauMhvAD4PAd",
+      "value": "1250000000"
     },
     {
-      "transactionId": "28948af9bee1cba22b2af04fc35d47bcb5b4dd5d2a817168a4238d141d7f5a62",
-      "outputIndex": 1,
-      "blockHeight": 408398,
-      "blockHash": "4da2cc6042360ade09b4a48b2512fb8e950c97d196e6729718d7301296f0bc3e",
-      "timestamp": 1563009056,
-      "from": "QWSTGRwdScLfdr6agUqR4G7ow4Mjc4e5re",
-      "to": "QUZ6sqXN5dXWUAQniy9uPVpC3QjyXhoznz",
-      "value": "70729292370"
+      "transactionId": "3ef98495d0eb1e3e08e3dcb45a1dcbf87af8061f60db35b6c0de872e5f335be5",
+      "outputIndex": 0,
+      "blockHeight": 33850,
+      "blockHash": "f7172b8daf5aa6739b4cb6ed510b384df5301cefdb1c4ecaa53b499175e02aa1",
+      "timestamp": 1797275810,
+      "from": "tJPnS5jsE2kp7Vvqp89bL5eUsZukZE4Ej5",
+      "to": "tRMSfZwg8fhmPcKGMao5ngtvhJKzigfJDt",
+      "value": "100000000000"
     },
     {
-      "transactionId": "801c94a6b6fa331f517b3dd85dd5ba778b541e913c6590feb9e26590cfad5050",
-      "outputIndex": 1,
-      "blockHeight": 408398,
-      "blockHash": "4da2cc6042360ade09b4a48b2512fb8e950c97d196e6729718d7301296f0bc3e",
-      "timestamp": 1563009056,
-      "from": "QWSTGRwdScLfdr6agUqR4G7ow4Mjc4e5re",
-      "to": "QTSbcq4y5i4SgxSc6Cz5yDV9LEQBKW4eQE",
-      "value": "1000000000"
+      "transactionId": "f42f086fab2bceece767bb754b050a3f837cff174a3d1725aa7342113c5ddd4a",
+      "outputIndex": 0,
+      "blockHeight": 33843,
+      "blockHash": "f36e4a1e07f01cb10532ee165956dbe9edcf45e27e938828eb978191bc65ebd0",
+      "timestamp": 1797275600,
+      "from": "tJPnS5jsE2kp7Vvqp89bL5eUsZukZE4Ej5",
+      "to": "tJKm2y9eXCDNPdfNPg8NkomF1krrWesCWE",
+      "value": "100000000000"
     }
   ]
 }
